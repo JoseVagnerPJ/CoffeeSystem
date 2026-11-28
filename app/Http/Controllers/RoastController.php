@@ -2,368 +2,398 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\RoastDemand;
-use App\Models\RoastingBatch;
 use App\Models\GreenCoffeeLot;
 use App\Models\Machine;
-use App\Models\User;
+use App\Models\RoastDemand;
+use App\Models\RoastingBatch;
 use App\Models\SensoryProfile;
+use App\Models\User;
+use App\Support\LocalizedNumber;
+use App\Support\OperationalTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class RoastController extends Controller
 {
-    /**
-     * Tela Principal (Kanban)
-     */
-    public function index() {
-        $machines = Machine::where('is_active', true)->get();
+    public function index(Request $request)
+    {
+        $machines = $this->company(Machine::class)->where('is_active', true)
+            ->withMax('cleaningLogs', 'cleaned_at')->withCasts(['cleaning_logs_max_cleaned_at' => 'datetime'])
+            ->orderBy('id')->get();
+        $demands = $this->company(RoastDemand::class)
+            ->with(['lot.locations', 'machine', 'mestre', 'batches', 'sensoryProfile'])
+            ->orderBy('position')->orderBy('id')->get();
+        $selectedMachine = $machines->firstWhere('id', (int) $request->query('machine_id')) ?? $machines->first();
+        $canOperate = $request->user()->hasPermission('roast_full');
 
-        $demands = RoastDemand::with(['lot.locations', 'machine', 'mestre', 'batches', 'sensoryProfile'])
-                    ->orderBy('position', 'asc')
-                    ->get();
-
-        return view('roasting.index', compact('machines', 'demands'));
+        return view('roasting.index', compact('machines', 'demands', 'selectedMachine', 'canOperate'));
     }
 
-    /**
-     * Retorna estatísticas filtradas por Máquina e Período (D/S/M)
-     */
-    public function getStats(Request $request) {
-        $machineId = $request->machine_id;
-        $period = $request->period; 
+    public function getStats(Request $request)
+    {
+        $now = OperationalTime::now();
+        $period = $request->input('period', 'S');
+        $hourly = $period === 'D';
+        $points = $hourly ? 24 : ($period === 'M' ? 30 : 7);
+        $anchor = $hourly ? $now->startOfHour() : $now->startOfDay();
+        $start = $hourly ? $anchor->utc()->subHours($points - 1) : $anchor->subDays($points - 1);
+        $today = $now->toDateString();
+        $machineId = (int) $request->machine_id;
+        $companyId = $request->user()->main_company_id;
 
-        if ($period == 'D') {
-            $startDate = Carbon::now('America/Sao_Paulo')->startOfDay();
-        } elseif ($period == 'S') {
-            $startDate = Carbon::now('America/Sao_Paulo')->startOfWeek();
-        } else {
-            $startDate = Carbon::now('America/Sao_Paulo')->startOfMonth();
+        $batches = DB::table('roasting_batches as batches')
+            ->join('roast_demands as demands', 'demands.id', '=', 'batches.roast_demand_id')
+            ->where('batches.main_company_id', $companyId)
+            ->where('demands.main_company_id', $companyId)
+            ->where('batches.status', 'finished')
+            ->whereBetween('batches.finished_at', [$start->utc(), $now->utc()])
+            ->select('batches.weight_in', 'batches.finished_at', 'demands.machine_id')
+            ->cursor();
+
+        $totals = [];
+        $todayGlobal = $todayMachine = 0;
+        foreach ($batches as $batch) {
+            $date = OperationalTime::local(CarbonImmutable::parse($batch->finished_at, 'UTC'));
+            $key = $hourly ? $date->startOfHour()->utc()->toDateTimeString() : $date->toDateString();
+            $totals[$key] ??= ['global' => 0, 'machine' => 0];
+            $totals[$key]['global'] += $batch->weight_in;
+            $selectedMachine = (int) $batch->machine_id === $machineId;
+            if ($selectedMachine) {
+                $totals[$key]['machine'] += $batch->weight_in;
+            }
+            if ($date->toDateString() === $today) {
+                $todayGlobal += $batch->weight_in;
+                $todayMachine += $selectedMachine ? $batch->weight_in : 0;
+            }
         }
 
-        $globalWeight = RoastDemand::where('status', 'finished')
-            ->where('updated_at', '>=', $startDate)
-            ->sum('total_weight_requested');
-
-        $machineWeight = RoastDemand::where('machine_id', $machineId)
-            ->where('status', 'finished')
-            ->where('updated_at', '>=', $startDate)
-            ->sum('total_weight_requested');
-
-        $chartData = $this->buildChartData($machineId, $period, $startDate);
+        $chart = ['labels' => [], 'global' => [], 'machine' => []];
+        for ($index = 0; $index < $points; $index++) {
+            $date = $hourly ? $start->addHours($index) : $start->addDays($index);
+            $key = $hourly ? $date->utc()->toDateTimeString() : $date->toDateString();
+            $chart['labels'][] = OperationalTime::local($date)->format($hourly ? 'H:00' : __('d/m'));
+            $chart['global'][] = $totals[$key]['global'] ?? 0;
+            $chart['machine'][] = $totals[$key]['machine'] ?? 0;
+        }
 
         return response()->json([
-            'global_weight' => number_format($globalWeight, 2, ',', '.'),
-            'machine_weight' => number_format($machineWeight, 2, ',', '.'),
-            'chart' => $chartData
+            'global_weight' => LocalizedNumber::format($todayGlobal, 2),
+            'machine_weight' => LocalizedNumber::format($todayMachine, 2),
+            'chart' => $chart,
         ]);
     }
 
-    private function buildChartData($machineId, $period, $startDate) {
-        $queryGlobal = RoastDemand::select(
-                DB::raw('DATE(updated_at) as date'),
-                DB::raw('SUM(total_weight_requested) as total')
-            )
-            ->where('status', 'finished')
-            ->where('updated_at', '>=', $startDate)
-            ->groupBy('date')
-            ->get()
-            ->pluck('total', 'date');
-
-        $queryMachine = RoastDemand::select(
-                DB::raw('DATE(updated_at) as date'),
-                DB::raw('SUM(total_weight_requested) as total')
-            )
-            ->where('machine_id', $machineId)
-            ->where('status', 'finished')
-            ->where('updated_at', '>=', $startDate)
-            ->groupBy('date')
-            ->get()
-            ->pluck('total', 'date');
-
-        $labels = [];
-        $globalData = [];
-        $machineData = [];
-
-        $days = ($period == 'D') ? 1 : (($period == 'S') ? 7 : 30);
-        
-        for ($i = $days - 1; $i >= 0; $i--) {
-            $date = Carbon::now('America/Sao_Paulo')->subDays($i)->format('Y-m-d');
-            $labels[] = Carbon::parse($date)->format('d/m');
-            $globalData[] = $queryGlobal->get($date, 0);
-            $machineData[] = $queryMachine->get($date, 0);
-        }
-
-        return [
-            'labels' => $labels,
-            'global' => $globalData,
-            'machine' => $machineData
-        ];
+    public function searchLots(Request $request)
+    {
+        return $this->company(GreenCoffeeLot::class)->without(['attachments', 'sensoryProfile', 'locations'])
+            ->where('reference', 'like', "%{$request->q}%")->where('total_weight', '>', 0)
+            ->limit(30)->get(['id', 'reference', 'total_weight', 'origin']);
     }
 
-    public function searchLots(Request $request) {
-        return GreenCoffeeLot::where('reference', 'like', "%{$request->q}%")
-            ->where('total_weight', '>', 0)
-            ->get(['id', 'reference', 'total_weight', 'origin']);
+    public function searchProfiles(Request $request)
+    {
+        return $this->company(SensoryProfile::class)->where('name', 'like', "%{$request->q}%")
+            ->limit(30)->get(['id', 'name', 'color_hex']);
     }
 
-    public function searchProfiles(Request $request) {
-        return SensoryProfile::where('name', 'like', "%{$request->q}%")->get();
+    public function searchMestres(Request $request)
+    {
+        return $this->company(User::class)->where('is_active', true)->where('name', 'like', "%{$request->q}%")
+            ->limit(30)->get(['id', 'name']);
     }
 
-    public function searchMestres(Request $request) {
-        return User::where('name', 'like', "%{$request->q}%")->get(['id', 'name']);
+    public function getLotInfo($id)
+    {
+        return $this->company(GreenCoffeeLot::class)->findOrFail($id);
     }
 
-    public function getLotInfo($id) {
-        return GreenCoffeeLot::with('sensoryProfile')->find($id);
-    }
+    public function store(Request $request)
+    {
+        $data = $request->validateWithBag('roastDemand', [
+            'green_coffee_lot_id' => ['required', 'integer'],
+            'sensory_profile_id' => ['required', 'integer'],
+            'machine_id' => ['required', 'integer'],
+            'mestre_user_id' => ['required', 'integer'],
+            'total_weight' => ['required', 'numeric', 'min:0.01', 'max:99999999.99'],
+            'partial_weight' => ['required', 'numeric', 'min:0.01', 'max:999999.99', 'lte:total_weight'],
+            'roast_level' => ['required', 'string', 'max:60'],
+            'notes' => ['nullable', 'string', 'max:4000'],
+        ]);
 
-    public function updateStatus(Request $request) {
-        $demand = RoastDemand::findOrFail($request->id);
-        $demand->update(['status' => $request->status]);
-        return response()->json(['success' => true]);
-    }
+        DB::transaction(function () use ($request, $data) {
+            $machine = $this->company(Machine::class)->where('is_active', true)->lockForUpdate()->findOrFail($data['machine_id']);
+            $lot = $this->company(GreenCoffeeLot::class)->without(['attachments', 'sensoryProfile', 'locations'])
+                ->lockForUpdate()->findOrFail($data['green_coffee_lot_id']);
+            $this->company(SensoryProfile::class)->findOrFail($data['sensory_profile_id']);
+            $this->company(User::class)->where('is_active', true)->findOrFail($data['mestre_user_id']);
 
-    public function store(Request $request) {
-        return DB::transaction(function () use ($request) {
-            $lot = GreenCoffeeLot::lockForUpdate()->find($request->green_coffee_lot_id);
+            $total = (int) round($data['total_weight'] * 100);
+            $partial = (int) round($data['partial_weight'] * 100);
+            $remainder = $total % $partial;
+            $cycleCount = intdiv($total, $partial);
+            $min = (int) round($machine->min_capacity * 100);
+            $max = (int) round($machine->max_capacity * 100);
 
-            $maxPosition = RoastDemand::where('machine_id', $request->machine_id)
-                                      ->where('status', 'pending')
-                                      ->max('position') ?? 0;
+            if ($partial < $min || $partial > $max || ($remainder > 0 && ($remainder < $min || $remainder > $max))) {
+                throw ValidationException::withMessages(['partial_weight' => __('Os ciclos precisam respeitar a capacidade do torrador.')])->errorBag('roastDemand');
+            }
+            if ($total > (int) round($lot->total_weight * 100)) {
+                throw ValidationException::withMessages(['total_weight' => __('O peso solicitado excede o saldo do lote.')])->errorBag('roastDemand');
+            }
 
-            $demand = RoastDemand::create([
-                'user_id'                => auth()->id(),
-                'green_coffee_lot_id'    => $request->green_coffee_lot_id,
-                'sensory_profile_id'     => $request->sensory_profile_id,
-                'machine_id'             => $request->machine_id,
-                'mestre_user_id'         => $request->mestre_user_id,
-                'reference'              => 'TR-' . strtoupper(uniqid()),
-                'total_weight_requested' => $request->total_weight,
-                'partial_weight'         => $request->partial_weight,
-                'roast_level'            => $request->roast_level,
-                'notes'                  => $request->notes,
-                'status'                 => 'pending',
-                'position'               => $maxPosition + 1
+            $demand = $this->company(RoastDemand::class)->create(array_merge($data, [
+                'main_company_id' => $lot->main_company_id,
+                'user_id' => $request->user()->id,
+                'reference' => 'TR-' . Str::uuid(),
+                'total_weight_requested' => $total / 100,
+                'partial_weight' => $partial / 100,
+                'status' => 'pending',
+                'position' => $this->company(RoastDemand::class)->where('machine_id', $machine->id)
+                    ->where('status', 'pending')->max('position') + 1,
+            ]));
+
+            for ($cycle = 1; $cycle <= $cycleCount + ($remainder > 0); $cycle++) {
+                $demand->batches()->create([
+                    'main_company_id' => $lot->main_company_id,
+                    'batch_number' => $cycle,
+                    'weight_in' => ($cycle <= $cycleCount ? $partial : $remainder) / 100,
+                    'mestre_user_id' => $demand->mestre_user_id,
+                    'status' => 'pending',
+                ]);
+            }
+
+            $lot->decrement('total_weight', $demand->total_weight_requested);
+            $lot->movements()->create([
+                'main_company_id' => $lot->main_company_id,
+                'user_id' => $request->user()->id,
+                'type' => 'out',
+                'weight' => $demand->total_weight_requested,
+                'reason' => "Torra {$demand->reference}",
             ]);
-
-            $total = $request->total_weight;
-            $partial = $request->partial_weight;
-            $count = floor($total / $partial);
-            $remainder = fmod($total, $partial);
-
-            for ($i = 1; $i <= $count; $i++) {
-                $demand->batches()->create([
-                    'batch_number'   => $i,
-                    'weight_in'      => $partial,
-                    'mestre_user_id' => $request->mestre_user_id,
-                    'status'         => 'pending'
-                ]);
-            }
-
-            if ($remainder > 0) {
-                $demand->batches()->create([
-                    'batch_number'   => $count + 1,
-                    'weight_in'      => $remainder,
-                    'mestre_user_id' => $request->mestre_user_id,
-                    'status'         => 'pending'
-                ]);
-            }
-
-            $lot->decrement('total_weight', $total);
-
-            return redirect()->route('roasting.index')->with('success', 'Demanda enviada para o final da fila!');
         });
+
+        return redirect()->route('roasting.index', ['machine_id' => $data['machine_id']])
+            ->with('success', __('Demanda enviada para o final da fila!'));
     }
 
     public function updateOrder(Request $request)
     {
-        $order = $request->input('order');
-        DB::transaction(function () use ($order) {
-            foreach ($order as $item) {
-                RoastDemand::where('id', $item['id'])
-                    ->update(['position' => $item['position']]);
+        $data = $request->validate([
+            'machine_id' => ['required', 'integer'],
+            'order' => ['required', 'array'],
+            'order.*.id' => ['required', 'integer', 'distinct'],
+        ]);
+
+        DB::transaction(function () use ($data) {
+            $machine = $this->company(Machine::class)->lockForUpdate()->findOrFail($data['machine_id']);
+            $queued = $this->company(RoastDemand::class)->where('machine_id', $machine->id)
+                ->where('status', 'pending')->lockForUpdate()->get()->keyBy('id');
+            abort_unless($queued->count() === count($data['order']), 409, __('A fila foi alterada. Atualize a página.'));
+            foreach (array_values($data['order']) as $index => $item) {
+                $demand = $queued->get($item['id']);
+                abort_unless($demand, 409, __('A fila foi alterada. Atualize a página.'));
+                $demand->update(['position' => $index + 1]);
             }
         });
-
-        return response()->json(['status' => 'success', 'message' => 'Ordem atualizada!']);
-    }
-
-    public function apiQueue() {
-        try {
-            $user = auth()->user();
-            $machines = Machine::where('is_active', true)->get();
-
-            $demands = RoastDemand::with(['lot.locations', 'sensoryProfile', 'batches', 'machine'])
-                ->where('mestre_user_id', $user->id)
-                ->where(function($query) {
-                    $query->where('status', '!=', 'finished')
-                          ->orWhere('status', 'finished');
-                })
-                ->orderBy('position', 'asc') 
-                ->get();
-
-            return response()->json([
-                'mestre_name' => $user->name,
-                'machines' => $machines,
-                'demands' => $demands
-            ]);
-
-        } catch (\Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 500);
-        }
-    }
-
-public function apiStartBatch($id) {
-        $batch = RoastingBatch::findOrFail($id);
-        
-        $batch->update([
-            'status' => 'roasting',
-            'started_at' => Carbon::now('America/Sao_Paulo'), // Força Brasília
-        ]);
-
-        $batch->demand->update(['status' => 'roasting']);
-
-        return response()->json([
-            'success' => true,
-            'started_at' => $batch->started_at->timestamp // Enviamos o timestamp puro para o JS
-        ]);
-    }
-
-    public function apiFinishBatch(Request $request, $id) {
-        try {
-            $batch = RoastingBatch::findOrFail($id);
-
-            // Converte o horário que vem do App para o fuso correto
-            $startTime = $request->start_time ? Carbon::parse($request->start_time)->timezone('America/Sao_Paulo') : $batch->started_at;
-
-            $batch->update([
-                'status'          => 'finished',
-                'weight_out'      => (float) str_replace(',', '.', $request->weight_out),
-                'notes'           => $request->notes ?? '',
-                'is_special_tour' => filter_var($request->is_special, FILTER_VALIDATE_BOOLEAN),
-                'started_at'      => $startTime, 
-                'finished_at'     => Carbon::now('America/Sao_Paulo'),
-            ]);
-
-            if ($batch->roast_demand_id) {
-                $demand = RoastDemand::with('batches')->find($batch->roast_demand_id);
-                if ($demand && $demand->machine_id) {
-                    DB::table('machines')->where('id', $demand->machine_id)->increment('current_roasts');
-                }
-                $isComplete = $demand->batches->every(function($b) {
-                    return in_array($b->status, ['finished', 'discarded']) && ($b->status !== 'finished' || $b->weight_out > 0);
-                });
-                if ($isComplete) {
-                    $demand->update(['status' => 'finished']);
-                }
-            }
-            return response()->json(['success' => true]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'error' => $e->getMessage()], 500);
-        }
-    }
-
-    public function apiUpdateBatch(Request $request, $id) {
-        $batch = RoastingBatch::findOrFail($id);
-        
-        $batch->update([
-            'is_special_tour' => filter_var($request->is_special, FILTER_VALIDATE_BOOLEAN),
-            'notes' => $request->notes ?? $batch->notes
-        ]);
 
         return response()->json(['success' => true]);
     }
 
-    public function apiDiscardBatch($id) {
-        $batch = RoastingBatch::findOrFail($id);
-        $batch->update(['status' => 'discarded']);
-
-        return response()->json(['success' => true, 'message' => 'Torra inutilizada']);
+    public function apiQueue()
+    {
+        return response()->json([
+            'mestre_name' => auth()->user()->name,
+            'machines' => $this->company(Machine::class)->where('is_active', true)->get(),
+            'demands' => $this->company(RoastDemand::class)->with(['lot.locations', 'sensoryProfile', 'batches', 'machine'])
+                ->where('mestre_user_id', auth()->id())->orderBy('position')->get(),
+        ]);
     }
 
-    public function webRequestSplit(Request $request) {
-        $demand = RoastDemand::findOrFail($request->demand_id);
-        $demand->update(['status' => 'awaiting_split_confirmation']);
+    public function apiStartBatch($id)
+    {
+        return $this->withBatch($id, function ($batch, $demand, $machine) {
+            if ($batch->status !== 'roasting') {
+                abort_unless($batch->status === 'pending' && $machine->is_active, 409, __('Este ciclo não pode ser iniciado.'));
+                $running = $this->company(RoastingBatch::class)->where('status', 'roasting')
+                    ->whereHas('demand', fn ($query) => $query->where('machine_id', $machine->id))
+                    ->lockForUpdate()->first(['id']);
+                abort_if($running, 409, __('Já existe um ciclo em andamento neste torrador.'));
 
-        return response()->json(['success' => true, 'message' => 'Solicitação enviada ao mestre de torra.']);
-    }
-
-    public function apiConfirmSplit(Request $request, $id) {
-        return DB::transaction(function () use ($request, $id) {
-            $originalDemand = RoastDemand::with('batches')->findOrFail($id);
-            $keepCount = $request->num_remaining; 
-
-            $pendingBatches = $originalDemand->batches()
-                ->where('status', 'pending')
-                ->orderBy('batch_number', 'asc')
-                ->get();
-
-            $batchesToMove = $pendingBatches->slice($keepCount);
-
-            if ($batchesToMove->isNotEmpty()) {
-                $movedWeight = $batchesToMove->sum('weight_in');
-
-                $newDemand = RoastDemand::create([
-                    'user_id' => $originalDemand->user_id,
-                    'green_coffee_lot_id' => $originalDemand->green_coffee_lot_id,
-                    'sensory_profile_id' => $originalDemand->sensory_profile_id,
-                    'machine_id' => $originalDemand->machine_id,
-                    'mestre_user_id' => $originalDemand->mestre_user_id,
-                    'reference' => $originalDemand->reference . '-PART2',
-                    'total_weight_requested' => $movedWeight,
-                    'partial_weight' => $originalDemand->partial_weight,
-                    'roast_level' => $originalDemand->roast_level,
-                    'notes' => '(Dividido) ' . $originalDemand->notes,
-                    'status' => 'pending',
-                    'position' => $originalDemand->position + 1
-                ]);
-
-                foreach ($batchesToMove as $batch) {
-                    $batch->update(['roast_demand_id' => $newDemand->id]);
-                }
-
-                $originalDemand->decrement('total_weight_requested', $movedWeight);
+                $batch->update(['status' => 'roasting', 'started_at' => now()]);
+                $demand->update(['status' => 'roasting']);
             }
 
-            $originalDemand->update(['status' => 'roasting']);
+            return response()->json(['success' => true, 'started_at' => $batch->started_at?->timestamp]);
+        });
+    }
 
-            return response()->json(['success' => true, 'message' => 'Demanda reorganizada com sucesso.']);
+    public function apiFinishBatch(Request $request, $id)
+    {
+        if (is_string($request->weight_out)) {
+            $request->merge(['weight_out' => str_replace(',', '.', $request->weight_out)]);
+        }
+        $data = $request->validate([
+            'weight_out' => ['required', 'numeric', 'min:0.01'],
+            'notes' => ['nullable', 'string', 'max:4000'],
+            'start_time' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        return $this->withBatch($id, function ($batch, $demand, $machine) use ($request, $data) {
+            if ($batch->status === 'finished') {
+                return response()->json(['success' => true]);
+            }
+            abort_unless($batch->status === 'roasting', 409, __('Inicie o ciclo antes de finalizá-lo.'));
+            if ($data['weight_out'] > $batch->weight_in) {
+                throw ValidationException::withMessages(['weight_out' => __('O peso final deve ser menor ou igual à carga inicial.')]);
+            }
+
+            $now = now();
+            $start = $batch->started_at;
+            if (!empty($data['start_time'])) {
+                try {
+                    $start = CarbonImmutable::parse($data['start_time'], OperationalTime::zone())->utc();
+                } catch (\Exception $exception) {
+                    throw ValidationException::withMessages(['start_time' => __('Informe um horário de início válido.')]);
+                }
+            }
+            if (!$start || $start->greaterThan($now)) {
+                throw ValidationException::withMessages(['start_time' => __('Informe um horário de início válido.')]);
+            }
+
+            $batch->update([
+                'status' => 'finished',
+                'weight_out' => $data['weight_out'],
+                'notes' => array_key_exists('notes', $data) ? $data['notes'] : $batch->notes,
+                'is_special_tour' => $request->boolean('is_special', $batch->is_special_tour),
+                'started_at' => $start,
+                'finished_at' => $now,
+            ]);
+            $machine->increment('current_roasts');
+            $this->finishDemandIfComplete($demand);
+
+            return response()->json(['success' => true]);
+        });
+    }
+
+    public function apiUpdateBatch(Request $request, $id)
+    {
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:4000']]);
+        return $this->withBatch($id, function ($batch) use ($request, $data) {
+            $batch->update([
+                'notes' => array_key_exists('notes', $data) ? $data['notes'] : $batch->notes,
+                'is_special_tour' => $request->boolean('is_special', $batch->is_special_tour),
+            ]);
+
+            return response()->json(['success' => true]);
+        });
+    }
+
+    public function apiDiscardBatch(Request $request, $id)
+    {
+        $data = $request->validate(['justification' => ['nullable', 'string', 'max:4000']]);
+        return $this->withBatch($id, function ($batch, $demand) use ($data) {
+            if ($batch->status !== 'discarded') {
+                abort_unless(in_array($batch->status, ['pending', 'roasting'], true), 409, __('Este ciclo não pode ser descartado.'));
+                $batch->update([
+                    'status' => 'discarded',
+                    'finished_at' => now(),
+                    'justification' => $data['justification'] ?? null,
+                ]);
+                $this->finishDemandIfComplete($demand);
+            }
+
+            return response()->json(['success' => true, 'message' => __('Ciclo descartado.')]);
+        });
+    }
+
+    public function apiConfirmSplit(Request $request, $id)
+    {
+        $data = $request->validate(['num_remaining' => ['required', 'integer', 'min:0']]);
+        $original = $this->company(RoastDemand::class)->findOrFail($id);
+
+        return DB::transaction(function () use ($original, $data) {
+            $machine = $this->company(Machine::class)->lockForUpdate()->findOrFail($original->machine_id);
+            $demand = $this->company(RoastDemand::class)->lockForUpdate()->findOrFail($original->id);
+            $batches = $demand->batches()->orderBy('batch_number')->lockForUpdate()->get();
+            $pending = $batches->where('status', 'pending')->values();
+            $keep = (int) $data['num_remaining'];
+
+            if ($keep >= $pending->count() || ($keep === 0 && $pending->count() === $batches->count())) {
+                throw ValidationException::withMessages(['num_remaining' => __('Mantenha pelo menos um ciclo na demanda original e mova ao menos um ciclo pendente.')]);
+            }
+
+            $moved = $pending->slice($keep)->values();
+            $weight = $moved->sum('weight_in');
+            $position = $demand->position + 1;
+            $this->company(RoastDemand::class)->where('machine_id', $machine->id)->where('status', 'pending')
+                ->where('position', '>=', $position)->increment('position');
+
+            $newDemand = $demand->replicate();
+            $newDemand->fill([
+                'reference' => Str::limit($demand->reference, 200, '') . '-P-' . Str::uuid(),
+                'total_weight_requested' => $weight,
+                'status' => 'pending',
+                'position' => $position,
+            ])->save();
+
+            foreach ($moved as $index => $batch) {
+                $batch->update(['roast_demand_id' => $newDemand->id, 'batch_number' => $index + 1]);
+            }
+            $demand->decrement('total_weight_requested', $weight);
+            if ($demand->status === 'awaiting_split_confirmation') {
+                $demand->update(['status' => $batches->contains('status', 'roasting') ? 'roasting' : 'pending']);
+            }
+            $this->finishDemandIfComplete($demand);
+
+            return response()->json(['success' => true, 'message' => __('Demanda reorganizada com sucesso.')]);
         });
     }
 
     public function apiRegisterCleaning(Request $request, $id)
-{
-    try {
-        return DB::transaction(function () use ($id, $request) {
-            $machine = Machine::findOrFail($id);
-            $user = auth()->user();
+    {
+        $data = $request->validate(['notes' => ['nullable', 'string', 'max:4000']]);
 
-            // 1. Cria o log de limpeza
+        return DB::transaction(function () use ($request, $id, $data) {
+            $machine = $this->company(Machine::class)->lockForUpdate()->findOrFail($id);
             $machine->cleaningLogs()->create([
-                'user_id' => $user->id,
-                'cleaned_at' => Carbon::now('America/Sao_Paulo'),
-                'notes' => $request->notes ?? 'Limpeza de rotina realizada pelo App',
+                'main_company_id' => $machine->main_company_id,
+                'user_id' => $request->user()->id,
+                'cleaned_at' => now(),
+                'notes' => $data['notes'] ?? null,
             ]);
+            $machine->update(['current_roasts' => 0]);
 
-            // 2. Reseta o contador de torras da máquina
-            $machine->update([
-                'current_roasts' => 0
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Limpeza registrada e contador resetado!',
-                'current_roasts' => 0
-            ]);
+            return response()->json(['success' => true, 'current_roasts' => 0, 'message' => __('Limpeza registrada.')]);
         });
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'error' => $e->getMessage()
-        ], 500);
     }
-}
+
+    private function withBatch($id, callable $action)
+    {
+        $batch = $this->company(RoastingBatch::class)->findOrFail($id);
+        $demand = $this->company(RoastDemand::class)->findOrFail($batch->roast_demand_id);
+
+        return DB::transaction(function () use ($id, $demand, $action) {
+            $machine = $this->company(Machine::class)->lockForUpdate()->findOrFail($demand->machine_id);
+            $demand = $this->company(RoastDemand::class)->lockForUpdate()->findOrFail($demand->id);
+            $batch = $demand->batches()->where('main_company_id', $demand->main_company_id)->lockForUpdate()->findOrFail($id);
+
+            return $action($batch, $demand, $machine);
+        });
+    }
+
+    private function finishDemandIfComplete(RoastDemand $demand): void
+    {
+        $open = $demand->batches()->whereIn('status', ['pending', 'roasting'])->lockForUpdate()->first(['id']);
+        if (!$open) {
+            $demand->update(['status' => 'finished']);
+        }
+    }
+
+    private function company(string $model)
+    {
+        return $model::where('main_company_id', auth()->user()->main_company_id);
+    }
 }

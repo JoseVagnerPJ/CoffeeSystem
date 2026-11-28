@@ -30,8 +30,7 @@ class CuppingVisitor extends Model
      */
     public function evaluations(): HasMany
     {
-        // Aqui usamos o campo visitor_cpf ou criaremos um visitor_id na tabela 'cups'
-        // Para simplificar a Fase 1, as avaliações serão vinculadas via CPF no campo que criamos na tabela 'cups'
+        // A relação consulta o CPF armazenado na avaliação.
         return $this->hasMany(Cup::class, 'visitor_cpf', 'cpf');
     }
 }

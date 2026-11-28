@@ -26,12 +26,10 @@ class RoastingBatch extends Model
         return $this->belongsTo(MainCompany::class, 'main_company_id');
     }
 
-    // Relação com a Demanda (Pai)
     public function demand() {
         return $this->belongsTo(RoastDemand::class, 'roast_demand_id');
     }
 
-    // Relação com o Mestre
     public function mestre() {
         return $this->belongsTo(User::class, 'mestre_user_id');
     }
@@ -43,12 +41,12 @@ class RoastingBatch extends Model
     public function machine()
     {
         return $this->hasOneThrough(
-            Machine::class,      // O modelo que queremos chegar
-            RoastDemand::class,  // O modelo intermediário
-            'id',                // Chave estrangeira em RoastDemand (id da demanda)
-            'id',                // Chave estrangeira em Machine (id da máquina)
-            'roast_demand_id',   // Chave local em RoastingBatch
-            'machine_id'         // Chave local em RoastDemand
+            Machine::class,
+            RoastDemand::class,
+            'id',
+            'id',
+            'roast_demand_id',
+            'machine_id'
         );
     }
 }

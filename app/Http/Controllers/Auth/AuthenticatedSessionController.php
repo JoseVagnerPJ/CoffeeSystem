@@ -11,17 +11,11 @@ use Illuminate\Validation\ValidationException;
 
 class AuthenticatedSessionController extends Controller
 {
-    /**
-     * PASSO 1: Exibe a tela de identificação por CNPJ.
-     */
     public function createIdentify()
     {
         return view('auth.identify');
     }
 
-    /**
-     * PASSO 1: Valida o CNPJ e salva os dados da empresa na sessão.
-     */
     public function storeIdentify(Request $request)
     {
         $request->validate([
@@ -33,12 +27,11 @@ class AuthenticatedSessionController extends Controller
         $company = MainCompany::where('cnpj', $cnpjLimpo)->first();
 
         if (!$company) {
-            return back()->withErrors(['cnpj' => 'Empresa não encontrada com este CNPJ.']);
+            return back()->withErrors(['cnpj' => __('Empresa não encontrada com este CNPJ.')]);
         }
 
-        // --- AJUSTE: Verifica se a empresa está ativa antes de prosseguir ---
         if (!$company->is_active) {
-            return back()->withErrors(['cnpj' => 'O acesso para esta empresa está suspenso. Entre em contato com o suporte.']);
+            return back()->withErrors(['cnpj' => __('O acesso para esta empresa está suspenso. Entre em contato com o suporte.')]);
         }
 
         session([
@@ -50,9 +43,6 @@ class AuthenticatedSessionController extends Controller
         return redirect()->route('login');
     }
 
-    /**
-     * PASSO 2: Exibe a tela de login (Usuário e Senha).
-     */
     public function create()
     {
         if (!session()->has('login_company_id')) {
@@ -61,24 +51,19 @@ class AuthenticatedSessionController extends Controller
         return view('auth.login');
     }
 
-    /**
-     * PASSO 2: Processa a autenticação final.
-     */
     public function store(LoginRequest $request)
     {
-        // 1. Tenta autenticar as credenciais (username/password)
         $request->authenticate();
 
-        // --- AJUSTE: Verifica se o usuário logado pertence à empresa da sessão ---
         if (Auth::user()->main_company_id !== session('login_company_id')) {
             Auth::logout();
             
-            // Limpa a sessão para obrigar a re-identificação
+            // Descarta também a identificação da unidade para exigir um novo CNPJ.
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
             throw ValidationException::withMessages([
-                'username' => 'Este usuário não possui permissão para acessar esta unidade.',
+                'username' => __('Este usuário não possui permissão para acessar esta unidade.'),
             ]);
         }
 
@@ -87,9 +72,6 @@ class AuthenticatedSessionController extends Controller
         return redirect()->intended('/');
     }
 
-    /**
-     * Finaliza a sessão do usuário.
-     */
     public function destroy(Request $request)
     {
         Auth::guard('web')->logout();

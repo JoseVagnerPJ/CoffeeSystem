@@ -15,6 +15,9 @@ public function index(Request $request)
     $search = $request->query('search');
     $filterType = $request->query('filter_type');
     $activeTab = $request->query('tab', 'producers');
+    if (!in_array($activeTab, ['producers', 'farms', 'companies'], true)) {
+        $activeTab = 'producers';
+    }
 
     if ($filterType) {
         switch ($filterType) {
@@ -31,16 +34,16 @@ public function index(Request $request)
             $q->where('name', 'LIKE', "%{$search}%")->orWhere('cpf', 'LIKE', "%{$search}%");
         });
     }
-    // REMOVIDO: $producersQuery->where('is_international', true) 
-    // (Pois a tabela de produtores não tem essa coluna e causava o erro)
+    // O filtro de origem internacional se aplica aos cadastros de fazenda e empresa.
     $producers = $producersQuery->latest()->get();
 
     // --- FAZENDAS ---
     $farmsQuery = Farm::where('is_active', true)->with(['producers', 'companies', 'samples']);
-    if ($search) $farmsQuery->where('name', 'LIKE', "%{$search}%");
+    if ($search) {
+        $farmsQuery->where(fn ($query) => $query->where('name', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
+    }
     if ($request->filled('filter_state')) $farmsQuery->where('state', 'LIKE', "%{$request->filter_state}%");
     
-    // Filtro internacional para fazendas (OK, esta tabela tem a coluna)
     if ($request->filled('filter_intl')) $farmsQuery->where('is_international', true);
     
     if ($request->filled('filter_altitude')) $farmsQuery->where('altitude', '>=', $request->filter_altitude);
@@ -49,11 +52,13 @@ public function index(Request $request)
 
     // --- EMPRESAS ---
     $companiesQuery = Company::where('is_active', true)->with(['farms', 'producers', 'samples']);
-    if ($search) $companiesQuery->where('name', 'LIKE', "%{$search}%");
+    if ($search) {
+        $companiesQuery->where(fn ($query) => $query->where('name', 'like', "%{$search}%")
+            ->orWhere('cnpj', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
+    }
     if ($request->filled('filter_state')) $companiesQuery->where('state', 'LIKE', "%{$request->filter_state}%");
     if ($request->filled('filter_action')) $companiesQuery->where('action_type', $request->filter_action);
     
-    // Filtro internacional para empresas (OK, conforme a migration que você enviou)
     if ($request->filled('filter_intl')) $companiesQuery->where('is_international', true);
     
     $companies = $companiesQuery->latest()->get();
@@ -96,13 +101,13 @@ public function index(Request $request)
             case 'producer': $model = Producer::class; break;
             case 'farm':     $model = Farm::class;     break;
             case 'company':  $model = Company::class;  break;
-            default: return redirect()->back()->with('error', 'Tipo inválido.');
+            default: return redirect()->back()->with('error', __('Tipo inválido.'));
         }
 
         $item = $model::findOrFail($id);
         $item->is_active = 0;
         $item->save();
-        return redirect()->route('registries.suppliers.index', ['tab' => $request->tab ?? 'producers'])->with('success', 'Removido!');
+        return redirect()->route('registries.suppliers.index', ['tab' => $request->tab ?? 'producers'])->with('success', __('Removido!'));
     }
 
     public function storeProducer(Request $request) 
@@ -153,13 +158,12 @@ public function index(Request $request)
     }
 
 public function link($targetType, $targetId) {
-    // Captura o ID da empresa do usuário logado
     $mainCompanyId = auth()->user()->main_company_id;
 
     // Caso 1: Vinculando Produtor a uma Fazenda
     if (session('captured_producer_id') && $targetType == 'farm') {
         DB::table('origin_links')->insert([
-            'main_company_id' => $mainCompanyId, // Injeção obrigatória
+            'main_company_id' => $mainCompanyId,
             'producer_id'     => session('captured_producer_id'),
             'farm_id'         => $targetId,
             'created_at'      => now(),
@@ -167,13 +171,13 @@ public function link($targetType, $targetId) {
         ]);
         
         $this->clearCaptureInternal();
-        return redirect()->route('registries.suppliers.index', ['tab' => 'farms'])->with('success', 'Vinculado!');
+        return redirect()->route('registries.suppliers.index', ['tab' => 'farms'])->with('success', __('Vinculado!'));
     }
 
     // Caso 2: Vinculando Produtor ou Fazenda a uma Empresa
     if ((session('captured_producer_id') || session('captured_farm_id')) && $targetType == 'company') {
         DB::table('origin_links')->insert([
-            'main_company_id' => $mainCompanyId, // Injeção obrigatória
+            'main_company_id' => $mainCompanyId,
             'producer_id'     => session('captured_producer_id'),
             'farm_id'         => session('captured_farm_id'),
             'company_id'      => $targetId,
@@ -182,9 +186,9 @@ public function link($targetType, $targetId) {
         ]);
 
         $this->clearCaptureInternal();
-        return redirect()->route('registries.suppliers.index', ['tab' => 'companies'])->with('success', 'Vinculado!');
+        return redirect()->route('registries.suppliers.index', ['tab' => 'companies'])->with('success', __('Vinculado!'));
     }
 
-    return redirect()->back()->with('error', 'Ação inválida.');
+    return redirect()->back()->with('error', __('Ação inválida.'));
 }
 }

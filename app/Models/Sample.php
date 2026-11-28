@@ -14,7 +14,7 @@ class Sample extends Model
         'main_company_id', 'name', 'receipt_date', 'supplier_batch', 'variety', 
         'drying_process', 'fermentation', 'humidity', 
         'screen', 'altitude', 'crop', 'observations',
-        'origin_id', 'origin_type' // Adicionados para permitir o salvamento em massa
+        'origin_id', 'origin_type'
     ];
 
     /**

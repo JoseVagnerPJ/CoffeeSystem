@@ -10,7 +10,6 @@ class Machine extends Model
 {
     use HasFactory, BelongsToCompany;
 
-    // Campos que podem ser preenchidos em massa
 protected $fillable = [
     'main_company_id', 
     'name', 
@@ -50,8 +49,8 @@ protected $fillable = [
 {
     $remaining = $this->cleaning_threshold - $this->current_roasts;
 
-    if ($remaining <= 0) return 'critical'; // Passou do limite
-    if ($remaining <= 5) return 'warning';  // Alerta inicial
+    if ($remaining <= 0) return 'critical';
+    if ($remaining <= 5) return 'warning';
     return 'ok';
 }
 }

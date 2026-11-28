@@ -1,11 +1,11 @@
-<div class="modal fade" id="modalInventario" tabindex="-1" aria-hidden="true">
+<div class="modal" id="modalInventario" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-fullscreen">
         <div class="modal-content border-0">
             <div class="modal-header border-0 bg-dark text-white p-4">
                 <div>
-                    <h4 class="fw-bold mb-0"><i class="bi bi-clipboard-check me-2"></i>Auditoria de Inventário #{{ $session->id }}</h4>
+                    <h4 class="fw-bold mb-0"><i class="bi bi-clipboard-check me-2"></i>{{ __('Auditoria de Inventário #') }}{{ $session->id }}</h4>
                     <small class="opacity-75 text-uppercase js-session-date">
-                        {{ $session->status == 'iniciado' ? 'Snapshot: ' . date('d/m/Y', strtotime($session->inventory_date)) : 'Aguardando Início' }}
+                        {{ $session->status == 'iniciado' ? 'Snapshot: ' . date(__('d/m/Y'), strtotime($session->inventory_date)) : __('Aguardando Início') }}
                     </small>
                 </div>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
@@ -23,37 +23,37 @@
                         {{-- COLUNA ESQUERDA --}}
                         <div class="col-lg-2">
                             <button type="button" class="btn btn-outline-dark w-100 rounded-pill fw-bold py-2 mb-4" data-bs-toggle="modal" data-bs-target="#modalMapaArmazem">
-                                <i class="bi bi-map me-2"></i>MAPA DE ENDEREÇOS
+                                <i class="bi bi-map me-2"></i>{{ __('MAPA DE ENDEREÇOS') }}
                             </button>
 
                             <div class="card border-0 shadow-sm rounded-4 p-3 mb-4">
-                                <h6 class="fw-bold text-uppercase text-muted small mb-3">Resumo da Sessão</h6>
+                                <h6 class="fw-bold text-uppercase text-muted small mb-3">{{ __('Resumo da Sessão') }}</h6>
                                 <div class="d-flex justify-content-between mb-2">
-                                    <span>Divergência:</span>
+                                    <span>{{ __('Divergência:') }}</span>
                                     <span id="total-inventory-diff" class="fw-bold text-dark">0.00 kg</span>
                                 </div>
                                 <div id="actions-container">
                                     @if($session->status == 'aberto')
-                                        <button type="button" class="btn btn-primary w-100 rounded-pill fw-bold py-2 mt-2 js-btn-start">INICIAR INVENTÁRIO</button>
+                                        <button type="button" class="btn btn-primary w-100 rounded-pill fw-bold py-2 mt-2 js-btn-start">{{ __('INICIAR INVENTÁRIO') }}</button>
                                     @else
-                                        <button type="button" class="btn btn-success w-100 rounded-pill fw-bold py-2 mt-2 js-btn-finish">FINALIZAR INVENTÁRIO</button>
+                                        <button type="button" class="btn btn-success w-100 rounded-pill fw-bold py-2 mt-2 js-btn-finish">{{ __('FINALIZAR INVENTÁRIO') }}</button>
                                     @endif
                                 </div>
                             </div>
 
-                            <div class="card border-0 shadow-sm rounded-4 p-3" style="background: white !important;">
-                                <h6 class="fw-bold text-uppercase text-muted small mb-3">Histórico <span class="badge bg-light text-muted border ms-1">{{ count($history) }}</span></h6>
+                            <div class="card border-0 shadow-sm rounded-4 p-3" style="background: var(--q-surface, white) !important;">
+                                <h6 class="fw-bold text-uppercase text-muted small mb-3">{{ __('Histórico') }} <span class="badge bg-light text-muted border ms-1">{{ count($history) }}</span></h6>
                                 <div id="debug-history-container">
                                     @php $firstSix = array_slice($history, 0, 6); @endphp
                                     @forelse($firstSix as $h)
-                                        <div style="background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #6f4e37;">
+                                        <div style="background: var(--q-surface, #f8f9fa); padding: 10px; border-radius: 8px; margin-bottom: 10px; border-left: 4px solid #6f4e37;">
                                             <div class="d-flex justify-content-between align-items-center">
-                                                <div><b>ID #{{ $h['id'] }}</b><br><small>{{ date('d/m/Y', strtotime($h['inventory_date'])) }}</small></div>
-                                                <div class="text-end"><b>{{ number_format($h['total_diff_kg'], 1) }}kg</b><br><a href="javascript:void(0)" onclick="viewInventoryDetail({{ $h['id'] }})" class="small text-decoration-none fw-bold">VER</a></div>
+                                                <div><b>ID #{{ $h['id'] }}</b><br><small>{{ date(__('d/m/Y'), strtotime($h['inventory_date'])) }}</small></div>
+                                                <div class="text-end"><b>{{ number_format($h['total_diff_kg'], 1) }}kg</b><br><a href="javascript:void(0)" onclick="viewInventoryDetail({{ $h['id'] }})" class="small text-decoration-none fw-bold">{{ __('VER') }}</a></div>
                                             </div>
                                         </div>
                                     @empty
-                                        <p class="text-muted small italic text-center py-3">Nenhum histórico.</p>
+                                        <p class="text-muted small italic text-center py-3">{{ __('Nenhum histórico.') }}</p>
                                     @endforelse
                                 </div>
                             </div>
@@ -65,18 +65,18 @@
                                 <table class="table align-middle mb-0">
                                     <thead class="table-dark small text-uppercase" style="font-size: 0.65rem;">
                                         <tr>
-                                            <th rowspan="2" class="ps-4 align-middle" style="width: 120px;">Lote</th>
+                                            <th rowspan="2" class="ps-4 align-middle" style="width: 120px;">{{ __('Lote') }}</th>
                                             <th rowspan="2" class="text-center align-middle" style="width: 45px;">+</th>
-                                            <th colspan="3" class="text-center border-bottom border-secondary py-2">Localização / Contagem Real</th>
-                                            <th rowspan="2" class="text-center align-middle" style="width: 100px;">Apurado</th>
-                                            <th rowspan="2" class="text-center align-middle" style="width: 100px;">Sistema</th>
-                                            <th rowspan="2" class="text-center align-middle" style="width: 90px;">Diverg..</th>
-                                            <th rowspan="2" class="pe-4 align-middle" style="width: 150px;">Observações</th>
+                                            <th colspan="3" class="text-center border-bottom border-secondary py-2">{{ __('Localização / Contagem Real') }}</th>
+                                            <th rowspan="2" class="text-center align-middle" style="width: 100px;">{{ __('Apurado') }}</th>
+                                            <th rowspan="2" class="text-center align-middle" style="width: 100px;">{{ __('Sistema') }}</th>
+                                            <th rowspan="2" class="text-center align-middle" style="width: 90px;">{{ __('Diverg..') }}</th>
+                                            <th rowspan="2" class="pe-4 align-middle" style="width: 150px;">{{ __('Observações') }}</th>
                                         </tr>
                                         <tr class="bg-dark text-muted">
-                                            <th class="text-center py-1" style="width: 130px; letter-spacing: 1px;">Endereço (Rua/Num)</th>
-                                            <th class="text-center py-1" style="letter-spacing: 1px;">Qtd Sacas x Peso Unit. + Sobra (kg)</th>
-                                            <th class="text-center py-1" style="width: 85px; letter-spacing: 1px;">Subtotal</th>
+                                            <th class="text-center py-1" style="width: 130px; letter-spacing: 1px;">{{ __('Endereço (Rua/Num)') }}</th>
+                                            <th class="text-center py-1" style="letter-spacing: 1px;">{{ __('Qtd Sacas x Peso Unit. + Sobra (kg)') }}</th>
+                                            <th class="text-center py-1" style="width: 85px; letter-spacing: 1px;">{{ __('Subtotal') }}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -110,15 +110,15 @@
                                                         @foreach($lotAdjustments as $adj)
                                                         <div class="d-flex align-items-center gap-2 p-2 border-bottom js-loc-line">
                                                             <div class="input-group input-group-sm" style="width: 130px;">
-                                                                <input type="text" class="form-control text-center fw-bold js-row" placeholder="Rua" value="{{ $adj->new_address_row }}" maxlength="1">
-                                                                <input type="text" class="form-control text-center fw-bold js-pos" placeholder="Nº" value="{{ $adj->new_address_pos }}" {{ empty($adj->new_address_row) ? 'disabled' : '' }}>
+                                                                <input type="text" class="form-control text-center fw-bold js-row" placeholder="{{ __('Rua') }}" value="{{ $adj->new_address_row }}" maxlength="1">
+                                                                <input type="text" class="form-control text-center fw-bold js-pos" placeholder="{{ __('Nº') }}" value="{{ $adj->new_address_pos }}" {{ empty($adj->new_address_row) ? 'disabled' : '' }}>
                                                             </div>
                                                             <div class="input-group input-group-sm flex-grow-1">
-                                                                <input type="number" class="form-control text-center js-bags" placeholder="Sacas" value="{{ $adj->closed_bags }}" min="0" step="1">
+                                                                <input type="number" class="form-control text-center js-bags" placeholder="{{ __('Sacas') }}" value="{{ $adj->closed_bags }}" min="0" step="1">
                                                                 <span class="input-group-text bg-light">x</span>
                                                                 <input type="number" class="form-control text-center js-bw" value="{{ $adj->bag_weight }}" min="0" step="1">
                                                                 <span class="input-group-text bg-light">+</span>
-                                                                <input type="number" class="form-control text-center js-rem" placeholder="Sobra" value="{{ $adj->remainder_weight }}" min="0" step="any">
+                                                                <input type="number" class="form-control text-center js-rem" placeholder="{{ __('Sobra') }}" value="{{ $adj->remainder_weight }}" min="0" step="any">
                                                             </div>
                                                             <div style="width: 85px;">
                                                                 <input type="text" class="form-control form-control-sm text-center fw-bold bg-light border-0 js-line-total" value="{{ number_format($adj->physical_weight, 1, ',', '.') }}" readonly>
@@ -134,7 +134,7 @@
                                                 </td>
 
                                                 <td class="text-center align-top pt-3 text-muted small">
-                                                    {{ number_format($lote->total_weight, 1, ',', '.') }}
+                                                    {{ \App\Support\LocalizedNumber::format($lote->total_weight, 1) }}
                                                 </td>
 
                                                 <td class="text-center align-top pt-3">
@@ -163,16 +163,15 @@
 </div>
 
 {{-- MODAL DO MAPA --}}
-<div class="modal fade" id="modalMapaArmazem" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
+<div class="modal" id="modalMapaArmazem" tabindex="-1" aria-hidden="true" style="z-index: 1070;">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
         <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
             <div class="modal-header bg-dark text-white border-0 py-2">
-                <span class="small fw-bold text-uppercase"><i class="bi bi-map me-2"></i>Consulta de Endereços</span>
+                <span class="small fw-bold text-uppercase"><i class="bi bi-map me-2"></i>{{ __('Consulta de Endereços') }}</span>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" style="font-size: 0.7rem;"></button>
             </div>
             <div class="modal-body p-2 bg-white text-center">
-                <div class="warehouse-map-mini" style="background: #fdfdfd; border-radius: 8px; pointer-events: none;">
-                    {{-- AJUSTE DINÂMICO AQUI --}}
+                <div class="warehouse-map-mini" style="background: var(--q-surface, #fdfdfd); border-radius: 8px; pointer-events: none;">
                     @include('green-coffee.maps.' . $mapView)
                 </div>
             </div>
@@ -234,10 +233,10 @@ $(document).ready(function() {
 
     $(document).on('click', '.js-btn-finish', function() {
         const btn = $(this);
-        if(!confirm('Deseja finalizar o inventário? Isso atualizará o peso de todos os lotes no sistema.')) return;
+        if(!confirm(@json(__('Deseja finalizar o inventário? Isso atualizará o peso de todos os lotes no sistema.')))) return;
 
         // Feedback visual para evitar cliques duplos
-        btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> FINALIZANDO...');
+        btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> {{ __('FINALIZANDO...') }}');
 
         $.post("{{ route('estoque.inventory.finish') }}", { _token: "{{ csrf_token() }}" })
             .done(function(res) {
@@ -245,10 +244,9 @@ $(document).ready(function() {
                 location.reload(); 
             })
             .fail(function(xhr) {
-                // Se o controller retornar erro 422 ou 500, o alerta abaixo dirá o porquê
                 const msg = xhr.responseJSON ? xhr.responseJSON.error : 'Erro ao finalizar inventário.';
-                alert('Atenção: ' + msg);
-                btn.prop('disabled', false).text('FINALIZAR INVENTÁRIO');
+                alert(@json(__('Atenção:')) + " " + msg);
+                btn.prop('disabled', false).text(@json(__('FINALIZAR INVENTÁRIO')));
             });
     });
 
@@ -266,15 +264,15 @@ $(document).ready(function() {
         const newLine = `
             <div class="d-flex align-items-center gap-2 p-2 border-bottom js-loc-line">
                 <div class="input-group input-group-sm" style="width: 130px;">
-                    <input type="text" class="form-control text-center fw-bold js-row" placeholder="Rua" maxlength="1">
-                    <input type="text" class="form-control text-center fw-bold js-pos" placeholder="Nº" disabled>
+                    <input type="text" class="form-control text-center fw-bold js-row" placeholder="{{ __('Rua') }}" maxlength="1">
+                    <input type="text" class="form-control text-center fw-bold js-pos" placeholder="{{ __('Nº') }}" disabled>
                 </div>
                 <div class="input-group input-group-sm flex-grow-1">
-                    <input type="number" class="form-control text-center js-bags" placeholder="Sacas" min="0" step="1">
+                    <input type="number" class="form-control text-center js-bags" placeholder="{{ __('Sacas') }}" min="0" step="1">
                     <span class="input-group-text bg-light">x</span>
                     <input type="number" class="form-control text-center js-bw" value="60" min="0" step="1">
                     <span class="input-group-text bg-light">+</span>
-                    <input type="number" class="form-control text-center js-rem" placeholder="Sobra" min="0" step="any">
+                    <input type="number" class="form-control text-center js-rem" placeholder="{{ __('Sobra') }}" min="0" step="any">
                 </div>
                 <div style="width: 85px;"><input type="text" class="form-control form-control-sm text-center fw-bold bg-light border-0 js-line-total" value="0,0" readonly></div>
                 <button type="button" class="btn btn-sm btn-link text-danger p-0 js-remove-line"><i class="bi bi-x-circle-fill"></i></button>

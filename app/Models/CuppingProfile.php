@@ -11,23 +11,36 @@ class CuppingProfile extends Model
 {
     use HasFactory, BelongsToCompany;
 
+    // Relaciona as opções do perfil aos campos de pontuação da avaliação.
+    public const SCORE_FIELDS = [
+        'eval_fragrance' => 'fragrance_aroma',
+        'eval_flavor' => 'flavor',
+        'eval_aftertaste' => 'aftertaste',
+        'eval_acidity' => 'acidity',
+        'eval_body' => 'body',
+        'eval_balance' => 'balance',
+        'eval_uniformity' => 'uniformity',
+        'eval_clean_cup' => 'clean_cup',
+        'eval_sweetness' => 'sweetness',
+        'eval_overall' => 'overall',
+    ];
+
     protected $fillable = [
         'main_company_id',
         'name',
         'description',
         
-        // Atributos Principais (Flags de exibição)
-        'eval_fragrance',   // Aroma/Fragrância
-        'eval_flavor',      // Sabor
-        'eval_aftertaste',  // Retrogosto
-        'eval_acidity',     // Acidez
-        'eval_body',        // Corpo
-        'eval_balance',     // Equilíbrio
-        'eval_uniformity',  // Uniformidade
-        'eval_clean_cup',   // Xícara Limpa
-        'eval_sweetness',   // Doçura
-        'eval_overall',     // Geral (Nota do Provador)
-        'eval_defects',     // Defeitos (O atributo negativo)
+        'eval_fragrance',
+        'eval_flavor',
+        'eval_aftertaste',
+        'eval_acidity',
+        'eval_body',
+        'eval_balance',
+        'eval_uniformity',
+        'eval_clean_cup',
+        'eval_sweetness',
+        'eval_overall',
+        'eval_defects',
 
         // Sub-Atributos e Detalhes SCA (Para fidelidade total à ficha)
         'show_roast_level',      // Mostrar seleção de nível de torra

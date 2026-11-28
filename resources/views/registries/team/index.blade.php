@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Gestão da Equipe')
+@section('title', __('Gestão da Equipe'))
 
 @section('content')
 @php
@@ -22,8 +22,8 @@
 <div class="fade-in px-3">
     {{-- Cabeçalho Limpo --}}
     <div class="mb-5">
-        <h2 class="h4 fw-bold" style="color: var(--coffee-brown);">Configurações da Unidade</h2>
-        <p class="text-muted small mb-0">Gerencie os dados da empresa, níveis de acesso e colaboradores.</p>
+        <h2 class="h4 fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Configurações da Unidade') }}</h2>
+        <p class="text-muted small mb-0">{{ __('Gerencie os dados da empresa, níveis de acesso e colaboradores.') }}</p>
     </div>
 
     {{-- Navegação por Abas --}}
@@ -35,11 +35,11 @@
                 <li class="nav-item">
                     @if($canEditSettings)
                         <button class="nav-link {{ $defaultTab == 'company' ? 'active' : '' }}" id="company-tab" data-bs-toggle="tab" data-bs-target="#company" type="button">
-                            <i class="bi bi-buildings me-2"></i>Minha Empresa
+                            <i class="bi bi-buildings me-2"></i>{{ __('Minha Empresa') }}
                         </button>
                     @else
-                        <button class="nav-link opacity-50" onclick="alert('Acesso Negado: Somente usuários com permissão de Configurações podem gerenciar dados da empresa.')">
-                            <i class="bi bi-buildings me-2"></i>Minha Empresa <i class="bi bi-lock-fill ms-2"></i>
+                        <button class="nav-link opacity-50" onclick="alert({{ json_encode(__('Acesso Negado: Somente usuários com permissão de Configurações podem gerenciar dados da empresa.'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
+                            <i class="bi bi-buildings me-2"></i>{{ __('Minha Empresa') }} <i class="bi bi-lock-fill ms-2"></i>
                         </button>
                     @endif
                 </li>
@@ -48,11 +48,11 @@
                 <li class="nav-item">
                     @if($canManageProfiles)
                         <button class="nav-link {{ $defaultTab == 'profiles' ? 'active' : '' }}" id="profiles-tab" data-bs-toggle="tab" data-bs-target="#profiles" type="button">
-                            <i class="bi bi-shield-shaded me-2"></i>Perfis de Acesso
+                            <i class="bi bi-shield-shaded me-2"></i>{{ __('Perfis de Acesso') }}
                         </button>
                     @else
-                        <button class="nav-link opacity-50" onclick="alert('Você não tem permissão para gerenciar níveis de acesso!')">
-                            <i class="bi bi-shield-shaded me-2"></i>Perfis de Acesso <i class="bi bi-lock-fill ms-2"></i>
+                        <button class="nav-link opacity-50" onclick="alert({{ json_encode(__('Você não tem permissão para gerenciar níveis de acesso!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
+                            <i class="bi bi-shield-shaded me-2"></i>{{ __('Perfis de Acesso') }} <i class="bi bi-lock-fill ms-2"></i>
                         </button>
                     @endif
                 </li>
@@ -61,11 +61,11 @@
                 <li class="nav-item">
                     @if($canManageUsers)
                         <button class="nav-link {{ $defaultTab == 'members' ? 'active' : '' }}" id="members-tab" data-bs-toggle="tab" data-bs-target="#members" type="button">
-                            <i class="bi bi-people me-2"></i>Usuários
+                            <i class="bi bi-people me-2"></i>{{ __('Usuários') }}
                         </button>
                     @else
-                        <button class="nav-link opacity-50" onclick="alert('Você não tem permissão para gerenciar usuários!')">
-                            <i class="bi bi-people me-2"></i>Usuários <i class="bi bi-lock-fill ms-2"></i>
+                        <button class="nav-link opacity-50" onclick="alert({{ json_encode(__('Você não tem permissão para gerenciar usuários!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
+                            <i class="bi bi-people me-2"></i>{{ __('Usuários') }} <i class="bi bi-lock-fill ms-2"></i>
                         </button>
                     @endif
                 </li>
@@ -105,7 +105,7 @@
 
 <style>
     .custom-pills .nav-link {
-        color: var(--coffee-brown);
+        color: var(--q-coffee-ink, var(--coffee-brown));
         font-weight: 600;
         border-radius: 10px;
         padding: 10px 20px;
@@ -117,14 +117,14 @@
         box-shadow: 0 4px 10px rgba(61, 43, 31, 0.2);
     }
     .custom-pills .nav-link:hover:not(.active) {
-        background-color: var(--coffee-cream);
+        background-color: var(--bs-body-bg, var(--coffee-cream));
     }
 
     .info-label {
         font-size: 0.75rem;
         font-weight: 700;
         text-transform: uppercase;
-        color: #adb5bd;
+        color: var(--q-muted, #adb5bd);
         display: block;
         margin-bottom: 3px;
     }

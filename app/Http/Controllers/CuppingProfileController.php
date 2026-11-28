@@ -30,26 +30,13 @@ class CuppingProfileController extends Controller
             'description' => 'nullable|string',
         ]);
 
-        // Lista de todos os campos booleanos do formulário
-        $booleanFields = [
-            'eval_fragrance', 'eval_flavor', 'eval_aftertaste', 'eval_acidity',
-            'eval_body', 'eval_balance', 'eval_uniformity', 'eval_clean_cup',
-            'eval_sweetness', 'eval_overall', 'eval_defects',
-            'show_roast_level', 'show_fragrance_scales', 'show_intensity_scales', 'show_defect_details'
-        ];
-
         $data = $request->only(['name', 'description']);
         $data['main_company_id'] = Auth::user()->main_company_id;
 
-        // Lógica para Checkboxes: Se não estiver no request, definimos como false (0)
-        foreach ($booleanFields as $field) {
-            $data[$field] = $request->has($field);
-        }
-
-        CuppingProfile::create($data);
+        CuppingProfile::create(array_merge($data, $this->checkboxValues($request)));
 
         return redirect()->route('registries.cupping-profiles.index')
-            ->with('success', 'Perfil de prova criado com sucesso!');
+            ->with('success', __('Perfil de prova criado com sucesso!'));
     }
 
     /**
@@ -64,23 +51,12 @@ class CuppingProfileController extends Controller
             'name' => 'required|string|max:255',
         ]);
 
-        $booleanFields = [
-            'eval_fragrance', 'eval_flavor', 'eval_aftertaste', 'eval_acidity',
-            'eval_body', 'eval_balance', 'eval_uniformity', 'eval_clean_cup',
-            'eval_sweetness', 'eval_overall', 'eval_defects',
-            'show_roast_level', 'show_fragrance_scales', 'show_intensity_scales', 'show_defect_details'
-        ];
-
         $data = $request->only(['name', 'description']);
 
-        foreach ($booleanFields as $field) {
-            $data[$field] = $request->has($field);
-        }
-
-        $profile->update($data);
+        $profile->update(array_merge($data, $this->checkboxValues($request)));
 
         return redirect()->route('registries.cupping-profiles.index')
-            ->with('success', 'Perfil atualizado com sucesso!');
+            ->with('success', __('Perfil atualizado com sucesso!'));
     }
 
     /**
@@ -91,14 +67,31 @@ class CuppingProfileController extends Controller
         $profile = CuppingProfile::where('main_company_id', Auth::user()->main_company_id)
             ->findOrFail($id);
 
-        // Opcional: Impedir exclusão se o perfil estiver em uso por alguma mesa
         if ($profile->main_company_id !== Auth::user()->main_company_id) {
-            return back()->with('error', 'Ação não autorizada.');
+            return back()->with('error', __('Ação não autorizada.'));
         }
 
         $profile->delete();
 
         return redirect()->route('registries.cupping-profiles.index')
-            ->with('success', 'Perfil removido com sucesso!');
+            ->with('success', __('Perfil removido com sucesso!'));
+    }
+
+    private function checkboxValues(Request $request): array
+    {
+        $fields = [
+            'eval_fragrance', 'eval_flavor', 'eval_aftertaste', 'eval_acidity',
+            'eval_body', 'eval_balance', 'eval_uniformity', 'eval_clean_cup',
+            'eval_sweetness', 'eval_overall', 'eval_defects',
+            'show_roast_level', 'show_fragrance_scales', 'show_intensity_scales', 'show_defect_details',
+        ];
+
+        // O navegador omite os checkboxes desmarcados ao enviar o formulário.
+        $values = [];
+        foreach ($fields as $field) {
+            $values[$field] = $request->has($field);
+        }
+
+        return $values;
     }
 }

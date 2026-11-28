@@ -15,29 +15,59 @@ class SampleController extends Controller
      */
     public function index(Request $request)
     {
+        $json = $request->wantsJson() || $request->is('api/*');
         $search = $request->query('search');
-
-        $samples = Sample::with('origin')
-            ->where('is_active', true)
-            ->when($search, function($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                  ->orWhere('variety', 'LIKE', "%{$search}%")
-                  ->orWhere('supplier_batch', 'LIKE', "%{$search}%");
-            })
-            ->latest()
-            ->get();
-
-        if ($request->wantsJson() || $request->is('api/*')) {
-            // Ajustado para usar o formatador consistente para o App
-            return response()->json($this->formatSamplesForApi($samples));
+        $query = Sample::with('origin')->where('is_active', true);
+        if (is_string($search) && $search !== '') {
+            $term = '%' . $search . '%';
+            $query->where(function ($query) use ($term) {
+                $query->where('name', 'like', $term)
+                    ->orWhere('variety', 'like', $term)
+                    ->orWhere('supplier_batch', 'like', $term);
+            });
+        }
+        if ($json) {
+            return response()->json($this->formatSamplesForApi($query->latest()->get()));
         }
 
-        return view('registries.samples.index', compact('samples'));
+        $sampleFilters = array_filter($request->validate([
+            'date_start' => 'nullable|date_format:Y-m-d',
+            'date_end' => 'nullable|date_format:Y-m-d',
+            'filter_variety' => 'nullable|string|max:255',
+            'filter_fermentation' => 'nullable|string|max:255',
+            'filter_drying' => 'nullable|string|max:255',
+            'filter_sensory' => 'nullable|string|max:255',
+            'filter_origin_id' => 'nullable|integer',
+            'filter_origin_type' => 'nullable|string|max:255',
+        ]), static fn ($value) => $value !== null && $value !== '');
+        foreach (['filter_variety' => 'variety', 'filter_fermentation' => 'fermentation', 'filter_sensory' => 'observations'] as $filter => $column) {
+            if (isset($sampleFilters[$filter])) {
+                $query->where($column, 'like', '%' . $sampleFilters[$filter] . '%');
+            }
+        }
+        if (isset($sampleFilters['filter_drying'])) {
+            $query->where('drying_process', $sampleFilters['filter_drying']);
+        }
+        if (isset($sampleFilters['date_start'])) {
+            $query->where('receipt_date', '>=', $sampleFilters['date_start']);
+        }
+        if (isset($sampleFilters['date_end'])) {
+            $query->where('receipt_date', '<=', $sampleFilters['date_end']);
+        }
+        $filterOriginName = null;
+        $originType = $sampleFilters['filter_origin_type'] ?? null;
+        $originId = $sampleFilters['filter_origin_id'] ?? null;
+        if ($originId && in_array($originType, [Company::class, Farm::class, Producer::class], true)) {
+            $query->where('origin_id', $originId)->where('origin_type', $originType);
+            $filterOriginName = $originType::whereKey($originId)->value('name');
+        }
+
+        $samples = $query->latest()->get();
+        return view('registries.samples.index', compact('samples', 'sampleFilters', 'filterOriginName'));
     }
 
     /**
-     * NOVO: Busca amostras para o Autocomplete.
-     * Ajustado para carregar origem e formatar JSON de forma consistente.
+     * Busca para o autocomplete. Aceita search no navegador e q no app.
      */
     public function search(Request $request)
     {
@@ -45,7 +75,6 @@ class SampleController extends Controller
         
         if (strlen($q) < 2) return response()->json([]);
 
-        // Carregamos o relacionamento origin (morphTo) para pegar o nome da Fazenda/Produtor
         $samples = Sample::with('origin') 
             ->where(function($query) use ($q) {
                 $query->where('name', 'LIKE', "%{$q}%")
@@ -55,7 +84,6 @@ class SampleController extends Controller
             ->limit(10)
             ->get();
 
-        // Utiliza o método auxiliar para manter a consistência de dados com o Flutter
         return response()->json($this->formatSamplesForApi($samples));
     }
 
@@ -69,15 +97,15 @@ class SampleController extends Controller
                 'id'             => $s->id,
                 'name'           => $s->name,
                 'variety'        => $s->variety,
-                'supplier_batch' => $s->supplier_batch, // ID Lote Fornecedor
+                'supplier_batch' => $s->supplier_batch,
                 'drying_process' => $s->drying_process,
                 'fermentation'   => $s->fermentation,
                 'humidity'       => $s->humidity,
                 'screen'         => $s->screen,
                 'altitude'       => $s->altitude,
                 'crop'           => $s->crop,
-                // Chave origin_name processada para facilitar a leitura no mobile
-                'origin_name'    => $s->origin ? $s->origin->name : 'Não informado' 
+                // O app recebe o nome da origem independentemente do tipo de cadastro vinculado.
+                'origin_name'    => $s->origin ? $s->origin->name : __('Não informado')
             ];
         });
     }
@@ -91,7 +119,7 @@ class SampleController extends Controller
         $sample->is_active = 0;
         $sample->save();
 
-        return redirect()->route('registries.samples.index')->with('success', 'Amostra removida com sucesso!');
+        return redirect()->route('registries.samples.index')->with('success', __('Amostra removida com sucesso!'));
     }
 
     /**
@@ -115,7 +143,7 @@ class SampleController extends Controller
 
         Sample::create($request->all());
 
-        return redirect()->route('registries.samples.index')->with('success', 'Amostra cadastrada!');
+        return redirect()->route('registries.samples.index')->with('success', __('Amostra cadastrada!'));
     }
 
     /**
@@ -148,6 +176,6 @@ class SampleController extends Controller
      */
     public function destroy($id) {
         Sample::findOrFail($id)->delete();
-        return redirect()->route('registries.samples.index')->with('success', 'Amostra excluída permanentemente!');
+        return redirect()->route('registries.samples.index')->with('success', __('Amostra excluída permanentemente!'));
     }
 }

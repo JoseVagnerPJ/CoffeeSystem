@@ -39,7 +39,7 @@ class CuppingVisitorController extends Controller
             'cpf' => 'required|string|min:11',
         ]);
 
-        // Cria ou recupera o visitante para esta mesa específica
+        // O CPF identifica um visitante dentro da mesa, permitindo retomar a mesma inscrição.
         $visitor = CuppingVisitor::firstOrCreate(
             [
                 'cupping_session_id' => $session->id,
@@ -48,7 +48,6 @@ class CuppingVisitorController extends Controller
             ['name' => $request->name]
         );
 
-        // Armazena a identificação na sessão do navegador
         Session::put('visitor_id', $visitor->id);
         Session::put('visitor_name', $visitor->name);
         Session::put('visitor_cpf', $visitor->cpf);
@@ -65,12 +64,11 @@ class CuppingVisitorController extends Controller
             ->where('uuid', $uuid)
             ->firstOrFail();
 
-        // Verifica se o visitante passou pela landing page
+        // A sessão do navegador identifica a inscrição criada na entrada pelo QR code.
         if (!Session::has('visitor_id')) {
             return redirect()->route('visitor.landing', $uuid);
         }
 
-        // Carrega as tags para o autocomplete do site
         $availableTags = Tag::where('main_company_id', $session->main_company_id)
             ->pluck('name');
 
@@ -85,7 +83,7 @@ class CuppingVisitorController extends Controller
         $session = CuppingSession::where('uuid', $uuid)->firstOrFail();
         
         if (!Session::has('visitor_id')) {
-            return response()->json(['error' => 'Sessão expirada'], 403);
+            return response()->json(['error' => __('Sessão expirada')], 403);
         }
 
         try {
@@ -102,7 +100,6 @@ class CuppingVisitorController extends Controller
                             'visitor_name'      => Session::get('visitor_name'),
                             'visitor_cpf'       => Session::get('visitor_cpf'),
                             
-                            // Atributos SCA
                             'fragrance_aroma'   => $eval['fragrance_aroma'] ?? 6,
                             'flavor'            => $eval['flavor'] ?? 6,
                             'aftertaste'        => $eval['aftertaste'] ?? 6,
@@ -114,14 +111,12 @@ class CuppingVisitorController extends Controller
                             'sweetness'         => $eval['sweetness'] ?? 10,
                             'overall'           => $eval['overall'] ?? 6,
                             
-                            // Intensidades
                             'roast_level'       => $eval['roast_level'] ?? 1,
                             'fragrance_dry'     => $eval['fragrance_dry'] ?? 0,
                             'fragrance_break'   => $eval['fragrance_break'] ?? 0,
                             'acidity_intensity' => $eval['acidity_intensity'] ?? 0,
                             'body_level'        => $eval['body_level'] ?? 0,
                             
-                            // Defeitos
                             'defect_cups'       => $eval['defects_cups'] ?? 0,
                             'defect_intensity'  => $eval['defects_intensity'] ?? 0,
                             
@@ -129,7 +124,6 @@ class CuppingVisitorController extends Controller
                         ]
                     );
 
-                    // Sincronização de Tags (Notas Sensoriais)
                     if (!empty($eval['tags'])) {
                         $tagNames = array_map('trim', explode(',', $eval['tags']));
                         $tagIds = [];
@@ -156,7 +150,6 @@ class CuppingVisitorController extends Controller
      */
     public function success($uuid)
     {
-        // Limpa a sessão do visitante para permitir novas entradas ou segurança
         Session::forget(['visitor_id', 'visitor_name', 'visitor_cpf']);
         return view('visitor.success');
     }

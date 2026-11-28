@@ -25,8 +25,7 @@ class AuthServiceProvider extends ServiceProvider
 {
     $this->registerPolicies();
 
-    // Registra um Gate genérico que verifica as permissões do banco de dados
-    // Isso faz o ->middleware('can:chave') funcionar automaticamente
+    // O middleware can consulta as permissões do perfil antes de avaliar as policies.
     \Illuminate\Support\Facades\Gate::before(function ($user, $ability) {
         if ($user->hasPermission($ability)) {
             return true;

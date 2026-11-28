@@ -11,7 +11,7 @@ use App\Models\Tag;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Carbon\Carbon;
+use App\Support\OperationalTime;
 
 class CuppingController extends Controller
 {
@@ -21,7 +21,7 @@ public function index()
         CuppingSession::withCount('users as users_count')
             ->withCount('items') 
             ->with([
-                'profile', // <--- ADICIONE ESTA LINHA AQUI
+                'profile',
                 'items.sample.origin', 
                 'items.origin',
                 'items.evaluations.user',
@@ -34,11 +34,10 @@ public function index()
     );
 }
 
-// No método show($id)
 public function show($id)
 {
     $session = CuppingSession::with([
-            'profile', // <--- ADICIONE ESTA LINHA AQUI TAMBÉM
+            'profile',
             'items.sample.origin',
             'items.origin',
             'items.evaluations.user', 
@@ -57,32 +56,29 @@ public function show($id)
 }
 
 public function generatePdf($id, Request $request) {
-    // Busca a mesa com todos os relacionamentos necessários
-    $mesa = CuppingSession::with(['items.evaluations.user', 'items.evaluations.tags', 'profile'])
-            ->findOrFail($id);
+    $user = $request->user();
+    $mesa = CuppingSession::where('main_company_id', $user->main_company_id)->with('mainCompany')->findOrFail($id);
+    $evaluations = Cup::where('user_id', $user->id)
+        ->whereHas('item', fn($query) => $query->where('cupping_session_id', $mesa->id))
+        ->with('item.sample')->get();
 
-    // Filtra para pegar apenas as provas do usuário logado (ou todas, se preferir)
-    $userId = $request->user()->id;
-
-    $pdf = \PDF::loadView('pdf.sca_form', compact('mesa', 'userId'))->setPaper('a4', 'landscape');
+    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.sca_form', compact('mesa', 'user', 'evaluations'))->setPaper('a4', 'landscape');
     return $pdf->download("Mesa_{$id}.pdf");
 }
 
 public function getProfiles(Request $request)
 {
-    // Retorna todos os perfis cadastrados para a empresa do usuário
     $profiles = \App\Models\CuppingProfile::where('main_company_id', $request->user()->main_company_id)
-        ->get(['id', 'name']); // Pegamos apenas o essencial para a lista
+        ->get(['id', 'name']);
 
     return response()->json($profiles);
 }
 
     /**
-     * Inicia uma nova mesa. Registra o momento exato de início (Fuso SP).
+     * Inicia uma nova mesa. Registra o momento exato de início.
      */
     public function startSession(Request $request)
 {
-    // 1. A validação precisa incluir o perfil, senão o Laravel bloqueia o envio do App
     $data = $request->validate([
         'title' => 'required|string|max:255',
         'cupping_profile_id' => 'required|exists:cupping_profiles,id',
@@ -104,32 +100,30 @@ public function getProfiles(Request $request)
     ]);
 
     $session = DB::transaction(function () use ($data, $request) {
-        $agoraSp = Carbon::now('America/Sao_Paulo');
+        $instant = now();
         $user = $request->user();
 
-        // 2. Criamos a sessão vinculando o perfil escolhido no App
         $session = CuppingSession::create([
             'main_company_id'    => $user->main_company_id,
             'cupping_profile_id' => $data['cupping_profile_id'], 
             'title'              => $data['title'],
-            'session_date'       => $agoraSp->toDateString(),
-            'started_at'         => $agoraSp,
+            'session_date'       => OperationalTime::local($instant)->toDateString(),
+            'started_at'         => $instant,
             'created_by'         => $user->id,
             'is_blind'           => $data['is_blind'] ?? false,
             'status'             => 'aberto',
             'notes'              => $data['notes'] ?? null,
         ]);
 
-        // Registro automático do criador como participante da mesa
+        // O criador integra a contagem de provadores que precisam concluir a mesa.
         DB::table('cupping_session_user')->insert([
             'cupping_session_id' => $session->id,
             'user_id' => $user->id,
             'has_finished' => false,
-            'created_at' => $agoraSp,
-            'updated_at' => $agoraSp,
+            'created_at' => $instant,
+            'updated_at' => $instant,
         ]);
 
-        // 3. Salvando os itens da mesa com os dados técnicos enviados pelo App
         foreach ($data['items'] as $itemData) {
             $session->items()->create([
                 'main_company_id' => $user->main_company_id,
@@ -164,11 +158,11 @@ public function getProfiles(Request $request)
         if ($session->status === 'aberto') {
             DB::table('cupping_session_user')->updateOrInsert(
                 ['cupping_session_id' => $id, 'user_id' => $request->user()->id],
-                ['has_finished' => false, 'updated_at' => Carbon::now('America/Sao_Paulo')]
+                ['has_finished' => false, 'updated_at' => now()]
             );
         }
         
-        return response()->json(['message' => 'Usuário entrou na mesa.']);
+        return response()->json(['message' => __('Usuário entrou na mesa.')]);
     }
 
     /**
@@ -203,10 +197,10 @@ public function finishEvaluations(Request $request)
 
         DB::transaction(function () use ($data, $request) {
             $user = $request->user();
-            $agoraSp = \Carbon\Carbon::now('America/Sao_Paulo');
+            $instant = now();
 
             foreach ($data['evaluations'] as $eval) {
-                // Usamos updateOrCreate para evitar duplicidade se o usuário enviar duas vezes
+                // Um reenvio atualiza a avaliação do mesmo provador para o mesmo item.
                 $cup = Cup::updateOrCreate(
                     [
                         'cupping_item_id' => $eval['cupping_item_id'],
@@ -235,7 +229,7 @@ public function finishEvaluations(Request $request)
                     ]
                 );
 
-                // Lógica de Tags...
+                // O app envia nomes separados por vírgulas. Sem tags no envio, os vínculos atuais são preservados.
                 if (!empty($eval['tags'])) {
                     $tagNames = array_map('trim', explode(',', $eval['tags']));
                     $tagIds = [];
@@ -249,25 +243,24 @@ public function finishEvaluations(Request $request)
                 }
             }
 
-            // Lógica de Finalização da Mesa...
+            // O aplicativo envia uma mesa por vez. O primeiro item identifica a mesa do envio.
             $firstItemId = $data['evaluations'][0]['cupping_item_id'];
             $sessionId = DB::table('cupping_items')->where('id', $firstItemId)->value('cupping_session_id');
             if ($sessionId) {
                 DB::table('cupping_session_user')
                     ->where('cupping_session_id', $sessionId)
                     ->where('user_id', $user->id)
-                    ->update(['has_finished' => true, 'updated_at' => $agoraSp]);
+                    ->update(['has_finished' => true, 'updated_at' => $instant]);
                 
-                // Verifica se todos terminaram para fechar a mesa
                 $total = DB::table('cupping_session_user')->where('cupping_session_id', $sessionId)->count();
                 $finished = DB::table('cupping_session_user')->where('cupping_session_id', $sessionId)->where('has_finished', true)->count();
                 if ($total > 0 && $total === $finished) {
-                    CuppingSession::where('id', $sessionId)->update(['status' => 'finalizado', 'finished_at' => $agoraSp]);
+                    CuppingSession::where('id', $sessionId)->update(['status' => 'finalizado', 'finished_at' => $instant]);
                 }
             }
         });
 
-        return response()->json(['message' => 'Sucesso!'], 201);
+        return response()->json(['message' => __('Sucesso!')], 201);
     } catch (\Exception $e) {
         Log::error("Erro ao finalizar cupping: " . $e->getMessage());
         return response()->json(['error' => $e->getMessage()], 500);
@@ -278,14 +271,13 @@ public function finishEvaluations(Request $request)
     {
         $session = CuppingSession::findOrFail($id);
         
-        // Verifica se a sessão pertence à empresa do usuário
         if ($session->main_company_id !== auth()->user()->main_company_id) {
-            return response()->json(['message' => 'Não autorizado.'], 403);
+            return response()->json(['message' => __('Não autorizado.')], 403);
         }
 
         $session->update([
             'status' => 'finalizado',
-            'finished_at' => Carbon::now('America/Sao_Paulo')
+            'finished_at' => now()
         ]);
 
         return response()->json(['message' => 'Mesa finalizada com sucesso!']);

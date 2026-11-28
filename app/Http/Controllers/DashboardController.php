@@ -6,21 +6,27 @@ use Illuminate\Http\Request;
 use App\Models\GreenCoffeeLot;
 use App\Models\CuppingSession;
 use App\Models\StockMovement;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
-use Carbon\Carbon;
+use App\Support\OperationalTime;
+use App\Support\WorkModule;
+use Illuminate\Http\RedirectResponse;
 
 class DashboardController extends Controller
 {
-    public function index() 
+    public function index(Request $request)
     {
+        $module = WorkModule::current($request);
+        if ($module !== WorkModule::ROASTING) {
+            return view('modules.empty', ['module' => WorkModule::OPTIONS[$module]]);
+        }
+
         $user = Auth::user();
         
-        $estoquePorPerfil = GreenCoffeeLot::with('sensoryProfile')
-            ->select('sensory_profile_id', 'reference',
-                DB::raw('SUM(total_weight) as total_kg'),
-                DB::raw('SUM(quantity_bags) as total_sacas'))
-            ->groupBy('sensory_profile_id', 'reference')
+        $estoquePorPerfil = GreenCoffeeLot::without(['attachments', 'locations'])
+            ->select('sensory_profile_id')
+            ->selectRaw('SUM(total_weight) as total_kg, SUM(quantity_bags) as total_sacas')
+            ->groupBy('sensory_profile_id')
+            ->orderBy('sensory_profile_id')
             ->get();
 
         // Variáveis vazias para o primeiro carregamento (o AJAX preencherá os gráficos)
@@ -30,6 +36,14 @@ class DashboardController extends Controller
         $periodo = 'S'; 
 
         return view('dashboard.index', compact('user', 'estoquePorPerfil', 'ultimosRecebimentos', 'mesasData', 'xicarasData', 'periodo'));
+    }
+
+    public function selectModule(Request $request, string $module): RedirectResponse
+    {
+        abort_unless(isset(WorkModule::OPTIONS[$module]), 404);
+        WorkModule::activate($request, $module);
+
+        return redirect()->route('inicio');
     }
 
     public function getMovimentacaoData(Request $request) 
@@ -52,35 +66,27 @@ class DashboardController extends Controller
             }
         }
 
-        if ($startDate && $endDate) {
-            $query->whereBetween('created_at', [
-                Carbon::parse($startDate)->startOfDay(), 
-                Carbon::parse($endDate)->endOfDay()
-            ]);
-        }
+        $this->filterDays($query, $startDate, $endDate);
+        $weightColumn = $tipo === 'entrada' ? 'total_weight' : 'weight';
+        $movements = $query->select('created_at', $weightColumn)->orderBy('created_at')->cursor();
 
-        // Se for "Todos", retorna pontos individuais (Horário limpo do banco)
         if ($rangeType === 'all') {
-            $dados = $query->orderBy('created_at', 'ASC')->get()->map(fn($item) => [
-                'peso' => ($tipo == 'entrada') ? $item->total_weight : $item->weight,
-                'data' => $item->created_at->format('d/m/y - H:i:s')
-            ]);
+            $dados = $movements->map(fn($item) => [
+                'peso' => $item->$weightColumn,
+                'data' => OperationalTime::local($item->created_at)->format(__('d/m/y') . ' - H:i:s'),
+            ])->all();
         } else {
-            // Agrupado por Dia (Horário limpo do banco)
-            $colPeso = ($tipo == 'entrada') ? 'total_weight' : 'weight';
-            $dados = $query->select(
-                DB::raw("DATE_FORMAT(created_at, '%d/%m') as data"),
-                DB::raw("SUM($colPeso) as peso"),
-                DB::raw("MAX(created_at) as sort_date")
-            )
-            ->groupBy('data')
-            ->orderBy('sort_date', 'ASC')
-            ->get();
+            $days = [];
+            foreach ($movements as $item) {
+                $day = OperationalTime::local($item->created_at)->toDateString();
+                $days[$day] = ($days[$day] ?? 0) + $item->$weightColumn;
+            }
+            $dados = collect($days)->map(fn($weight, $day) => ['data' => $day, 'peso' => $weight])->values();
         }
 
         return response()->json([
             'dados' => $dados,
-            'titulo' => ($tipo == 'entrada') ? "RECEBIMENTOS" : "SAÍDAS (TORRA)",
+            'titulo' => ($tipo == 'entrada') ? __('RECEBIMENTOS') : __('SAÍDAS (TORRA)'),
             'label' => "kg"
         ]);
     }
@@ -93,37 +99,38 @@ class DashboardController extends Controller
 
         $query = CuppingSession::query();
 
-        if ($startDate && $endDate) {
-            $query->whereBetween('cupping_sessions.created_at', [
-                Carbon::parse($startDate)->startOfDay(), 
-                Carbon::parse($endDate)->endOfDay()
-            ]);
-        }
+        $this->filterDays($query, $startDate, $endDate);
+        $sessions = $query->select('id', 'created_at')->withCount('items')->orderBy('created_at')->cursor();
 
         if ($rangeType === 'all') {
-            $dados = $query->withCount('items')->orderBy('created_at', 'ASC')->get()->map(fn($s) => [
-                'tempo' => $s->created_at->format('d/m/y - H:i:s'),
+            $dados = $sessions->map(fn($s) => [
+                'tempo' => OperationalTime::local($s->created_at)->format(__('d/m/y') . ' - H:i:s'),
                 'total_mesas' => 1,
                 'total_xicaras' => $s->items_count
-            ]);
+            ])->all();
         } else {
-            $dados = $query->leftJoin('cupping_items', 'cupping_sessions.id', '=', 'cupping_items.cupping_session_id')
-                ->select(
-                    DB::raw("DATE_FORMAT(cupping_sessions.created_at, '%d/%m') as tempo"),
-                    DB::raw('COUNT(DISTINCT cupping_sessions.id) as total_mesas'),
-                    DB::raw('COUNT(cupping_items.id) as total_xicaras'),
-                    DB::raw('MAX(cupping_sessions.created_at) as sort_date')
-                )
-                ->groupBy('tempo')
-                ->orderBy('sort_date', 'ASC')
-                ->get();
+            $days = [];
+            foreach ($sessions as $session) {
+                $day = OperationalTime::local($session->created_at)->toDateString();
+                $days[$day] ??= ['tempo' => $day, 'total_mesas' => 0, 'total_xicaras' => 0];
+                $days[$day]['total_mesas']++;
+                $days[$day]['total_xicaras'] += $session->items_count;
+            }
+            $dados = array_values($days);
         }
 
         return response()->json(['raw_data' => $dados]);
     }
 
+    private function filterDays($query, ?string $startDate, ?string $endDate): void
+    {
+        if ($startDate && $endDate) {
+            $query->where('created_at', '>=', OperationalTime::day($startDate)->utc())
+                ->where('created_at', '<', OperationalTime::day($endDate)->addDay()->utc());
+        }
+    }
+
     public function cadastros() { return view('registries.index'); }
     public function laboratorio() { return view('laboratory.index'); }
     public function torrefacao() { return view('roasting.index'); }
-    public function configuracoes() { return view('settings.index'); }
 }

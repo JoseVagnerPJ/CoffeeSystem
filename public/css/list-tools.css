@@ -1,0 +1,71 @@
+.list-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.list-search { flex: 1 1 16rem; min-width: 0; }
+.list-toolbar .btn { white-space: nowrap; }
+[data-list-table] th:has(> .list-column-toggle) { white-space: nowrap; }
+
+.list-report-button.btn {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #355b87;
+    --bs-btn-border-color: #355b87;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #28466a;
+    --bs-btn-hover-border-color: #28466a;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #233e60;
+    --bs-btn-active-border-color: #233e60;
+    --bs-btn-focus-shadow-rgb: 113, 163, 215;
+    white-space: nowrap;
+}
+
+.list-column-toggle {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-inline-start: 0.3rem;
+    vertical-align: middle;
+    border: 1px solid var(--q-border, #d4ccc4);
+    border-radius: 4px;
+    padding: 0;
+    font-size: 0.72rem;
+    color: var(--bs-body-color);
+    background: var(--q-surface, var(--bs-body-bg));
+}
+
+.list-column-toggle:is(:hover, :focus-visible, [aria-expanded="true"], [data-list-active]) {
+    border-color: var(--q-coffee-ink, #5d4037);
+    color: var(--q-coffee-ink, #5d4037);
+    background: var(--q-muted-surface, #eee6de);
+}
+
+.list-column-menu {
+    position: fixed;
+    z-index: 1125;
+    width: min(17.5rem, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow: auto;
+    padding: 0.75rem;
+    border: 1px solid var(--q-border, #d4ccc4);
+    border-radius: 10px;
+    color: var(--bs-body-color);
+    background: var(--q-surface, var(--bs-body-bg));
+}
+
+.list-column-options { max-height: 10rem; overflow: auto; }
+.list-column-option { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.3rem 0.45rem; }
+.list-column-option input { flex: 0 0 auto; }
+.list-column-option span { overflow-wrap: anywhere; }
+.list-column-option:hover { background: var(--q-muted-surface, #f0e9e2); }
+.list-column-option[hidden] { display: none; }
+[data-list-hidden] { display: none !important; }
+
+@media print {
+    .list-toolbar, .list-column-toggle, .list-column-menu { display: none !important; }
+}

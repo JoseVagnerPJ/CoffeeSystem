@@ -21,7 +21,7 @@ class CreateGreenCoffeeLotsTable extends Migration
             $table->string('origin_type')->nullable();
 
             $table->string('reference');       
-            $table->string('origin'); // Mantido para nome de exibição rápido          
+            $table->string('origin'); // Nome da origem exibido no estoque.
             $table->string('process')->nullable(); 
             $table->integer('quantity_bags');
             $table->decimal('unit_weight', 8, 2);  

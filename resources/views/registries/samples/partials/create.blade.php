@@ -2,7 +2,7 @@
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold" style="color: var(--coffee-brown);">Nova Amostra de Café</h5>
+                <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Nova Amostra de Café') }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
@@ -13,23 +13,23 @@
                     <div class="row g-3">
                         {{-- Nome e Data --}}
                         <div class="col-md-8">
-                            <label class="form-label fw-bold small text-muted">Nome (Apelido para busca futura)</label>
-                            <input type="text" name="name" class="form-control" required placeholder="Ex: Lote Especial Geisha" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label fw-bold small text-muted">{{ __('Nome (Apelido para busca futura)') }}</label>
+                            <input type="text" name="name" class="form-control" required placeholder="{{ __('Ex: Lote Especial Geisha') }}" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted">Data de Recebimento</label>
-                            <input type="date" name="receipt_date" class="form-control" required value="{{ \Carbon\Carbon::now('America/Sao_Paulo')->format('Y-m-d') }}" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label fw-bold small text-muted">{{ __('Data de Recebimento') }}</label>
+                            <input type="date" name="receipt_date" class="form-control" required value="{{ \App\Support\OperationalTime::now()->toDateString() }}" style="border-radius: 8px; height: 45px;">
                         </div>
 
                         {{-- BUSCA DINÂMICA DE FORNECEDOR --}}
                         <div class="col-12 position-relative" id="origin-search-container">
-                            <label class="form-label fw-bold small text-uppercase" style="color: var(--coffee-brown);">Fornecedor / Produtor</label>
+                            <label class="form-label fw-bold small text-uppercase" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Fornecedor / Produtor') }}</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-end-0" style="border-radius: 8px 0 0 8px; height: 45px;">
                                     <i class="bi bi-search text-muted"></i>
                                 </span>
                                 <input type="text" id="search-origin" class="form-control border-start-0" 
-                                       placeholder="Procurar fornecedor cadastrado..." autocomplete="off"
+                                       placeholder="{{ __('Procurar fornecedor cadastrado...') }}" autocomplete="off"
                                        style="border-radius: 0 8px 8px 0; height: 45px;">
                             </div>
                             
@@ -45,52 +45,52 @@
 
                         {{-- Identificação Técnica --}}
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">ID Lote Fornecedor</label>
+                            <label class="form-label fw-bold small text-muted">{{ __('ID Lote Fornecedor') }}</label>
                             <input type="text" name="supplier_batch" class="form-control" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold small text-muted">Variedade</label>
+                            <label class="form-label fw-bold small text-muted">{{ __('Variedade') }}</label>
                             <input type="text" name="variety" class="form-control" required style="border-radius: 8px; height: 45px;">
                         </div>
 
                         {{-- Processamento --}}
                         <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted">Processo de Secagem</label>
-                            <input type="text" name="drying_process" class="form-control" required placeholder="Ex: Natural" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label fw-bold small text-muted">{{ __('Processo de Secagem') }}</label>
+                            <input type="text" name="drying_process" class="form-control" required placeholder="{{ __('Ex: Natural') }}" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold small text-muted">Fermentação</label>
-                            <input type="text" name="fermentation" class="form-control" placeholder="Ex: Anaeróbica" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label fw-bold small text-muted">{{ __('Fermentação') }}</label>
+                            <input type="text" name="fermentation" class="form-control" placeholder="{{ __('Ex: Anaeróbica') }}" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small text-muted">Umidade (%)</label>
-                            <input type="number" step="0.01" name="humidity" class="form-control" placeholder="Opcional" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label small text-muted">{{ __('Umidade (%)') }}</label>
+                            <input type="number" step="0.01" name="humidity" class="form-control" placeholder="{{ __('Opcional') }}" style="border-radius: 8px; height: 45px;">
                         </div>
 
                         {{-- Dados Opcionais --}}
                         <div class="col-md-4">
-                            <label class="form-label small text-muted">Peneira</label>
-                            <input type="text" name="screen" class="form-control" placeholder="Opcional" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label small text-muted">{{ __('Peneira') }}</label>
+                            <input type="text" name="screen" class="form-control" placeholder="{{ __('Opcional') }}" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small text-muted">Altitude (m)</label>
-                            <input type="number" name="altitude" class="form-control" placeholder="Opcional" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label small text-muted">{{ __('Altitude (m)') }}</label>
+                            <input type="number" name="altitude" class="form-control" placeholder="{{ __('Opcional') }}" style="border-radius: 8px; height: 45px;">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small text-muted">Safra</label>
-                            <input type="text" name="crop" class="form-control" placeholder="Opcional" style="border-radius: 8px; height: 45px;">
+                            <label class="form-label small text-muted">{{ __('Safra') }}</label>
+                            <input type="text" name="crop" class="form-control" placeholder="{{ __('Opcional') }}" style="border-radius: 8px; height: 45px;">
                         </div>
 
                         {{-- Observações --}}
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-muted">Observações</label>
-                            <textarea name="observations" class="form-control" rows="3" placeholder="Informações adicionais..." style="border-radius: 8px;"></textarea>
+                            <label class="form-label fw-bold small text-muted">{{ __('Observações') }}</label>
+                            <textarea name="observations" class="form-control" rows="3" placeholder="{{ __('Informações adicionais...') }}" style="border-radius: 8px;"></textarea>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0">
-                    <button type="button" class="btn btn-light px-4" data-bs-dismiss="modal" style="border-radius: 8px;">Cancelar</button>
-                    <button type="submit" class="btn text-white px-4" style="background-color: #3d2b1f; border-radius: 8px;">Salvar Amostra</button>
+                    <button type="button" class="btn btn-light px-4" data-bs-dismiss="modal" style="border-radius: 8px;">{{ __('Cancelar') }}</button>
+                    <button type="submit" class="btn text-white px-4" style="background-color: #3d2b1f; border-radius: 8px;">{{ __('Salvar Amostra') }}</button>
                 </div>
             </form>
         </div>
@@ -100,8 +100,8 @@
 <style>
     #search-results {
         z-index: 9999 !important;
-        background: white;
-        border: 1px solid #ddd;
+        background: var(--q-surface, white);
+        border: 1px solid var(--q-border, #ddd);
         border-radius: 8px;
         max-height: 250px;
         overflow-y: auto;
@@ -115,7 +115,7 @@
         width: 100%;
     }
     .select-result:hover {
-        background-color: #f8f9fa !important;
+        background-color: var(--q-surface, #f8f9fa) !important;
     }
 </style>
 

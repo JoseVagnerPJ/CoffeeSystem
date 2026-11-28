@@ -29,14 +29,12 @@ class GreenCoffeeLot extends Model
         return $this->belongsTo(MainCompany::class, 'main_company_id');
     }
 
-    // Carregamento automático de relações para evitar que a View fique vazia
-    // Nota: Removi 'roastingBatches' daqui para evitar que o erro trave a página 
-    // enquanto o banco de dados processa a relação complexa.
+    // O carregamento padrão atende às telas de estoque. As torras são solicitadas pela consulta que as exibe.
     protected $with = ['attachments', 'sensoryProfile', 'locations'];
 
     public function attachments(): HasMany
     {
-        return $this->hasMany(LotAttachment::class, 'green_coffee_lot_id');
+        return $this->hasMany(LotAttachment::class, 'green_coffee_lot_id')->latest()->orderByDesc('id');
     }
 
     public function user(): BelongsTo
@@ -54,19 +52,15 @@ class GreenCoffeeLot extends Model
         return $this->morphTo('origin', 'origin_type', 'origin_id');
     }
 
-    /**
-     * Relacionamento Corrigido:
-     * Busca as Torras (Batches) ATRAVÉS das Demandas (RoastDemands)
-     */
     public function roastingBatches(): HasManyThrough
     {
         return $this->hasManyThrough(
-            RoastingBatch::class, // Modelo Final
-            RoastDemand::class,   // Modelo Intermediário (a ponte)
-            'green_coffee_lot_id', // Chave estrangeira em RoastDemand (aponta para este lote)
-            'roast_demand_id',     // Chave estrangeira em RoastingBatch (aponta para a demanda)
-            'id',                  // Chave local em GreenCoffeeLot
-            'id'                   // Chave local em RoastDemand
+            RoastingBatch::class,
+            RoastDemand::class,
+            'green_coffee_lot_id',
+            'roast_demand_id',
+            'id',
+            'id'
         );
     }
 
@@ -75,7 +69,6 @@ class GreenCoffeeLot extends Model
         return $this->hasMany(GreenCoffeeLotLocation::class);
     }
 
-    // Dentro do arquivo GreenCoffeeLot.php
 public function roastDemands()
 {
     return $this->hasMany(RoastDemand::class, 'green_coffee_lot_id');

@@ -1,6 +1,6 @@
 # Q-Grader — Sistema de gestão de cafés
 
-Aplicação web para administrar operações de café especial, da origem dos lotes de café verde ao controle de estoque, torra, logística e avaliação sensorial. O projeto também oferece endpoints autenticados para clientes móveis e uma página pública para provadores convidados participarem de mesas de prova por link.
+Aplicação web para administrar operações de café especial, da origem dos lotes de café verde ao controle de estoque, torra e avaliação sensorial. O projeto também oferece endpoints autenticados para clientes móveis e uma página pública para provadores convidados participarem de mesas de prova por link.
 
 > O repositório contém o backend Laravel e as interfaces web Blade. Os aplicativos Flutter/mobile consumidores da API não fazem parte deste repositório.
 
@@ -10,13 +10,13 @@ Aplicação web para administrar operações de café especial, da origem dos lo
 - [Funcionalidades](#funcionalidades)
 - [Fluxos de trabalho](#fluxos-de-trabalho)
 - [Acesso, permissões e isolamento de dados](#acesso-permissões-e-isolamento-de-dados)
-- [API e integrações](#api-e-integrações)
+- [API](#api)
 - [Tecnologias](#tecnologias)
 - [Arquitetura do código](#arquitetura-do-código)
 - [Modelo de dados](#modelo-de-dados)
 - [Instalação e execução local](#instalação-e-execução-local)
 - [Seeder e acesso de demonstração](#seeder-e-acesso-de-demonstração)
-- [Configurações de integração](#configurações-de-integração)
+- [Arquivos públicos](#arquivos-públicos)
 - [Comandos úteis](#comandos-úteis)
 - [Pontos de atenção](#pontos-de-atenção)
 
@@ -30,11 +30,10 @@ O sistema reúne módulos de gestão e operação:
 2. **Estoque verde** — cadastro, localização, movimentação e inventário de lotes de café verde.
 3. **Laboratório** — mesas de prova, amostras, avaliações sensoriais e relatórios.
 4. **Torrefação** — demandas, programação de bateladas, execução e manutenção de máquinas.
-5. **Logística** — pedidos sincronizados do Omie, exibidos em um quadro operacional.
-6. **Cadastros** — fornecedores, amostras, máquinas, perfis sensoriais, protocolos SCA e equipe.
-7. **Portal Master** — administração de empresas, módulos contratados, pagamentos e suspensão de acesso.
+5. **Cadastros** — fornecedores, amostras, máquinas, perfis sensoriais, protocolos SCA e equipe.
+6. **Portal Master** — administração de empresas, módulos contratados, pagamentos e suspensão de acesso.
 
-Os módulos e as permissões do usuário determinam quais opções ficam disponíveis. O layout compartilhado inclui navegação lateral no computador e botão de menu com gaveta lateral em telas móveis.
+Os módulos e as permissões do usuário determinam quais opções ficam disponíveis. O layout compartilhado inclui uma barra lateral recolhível no computador e um menu lateral sobreposto em telas móveis.
 
 ## Funcionalidades
 
@@ -85,17 +84,6 @@ Uma mesa pode ser acessada por um endereço público com UUID, sob `/prova/v1/{u
 - Registra limpeza e manutenção operacional de máquinas.
 - Permite solicitar divisão de uma demanda/batelada quando necessário.
 
-### Logística e Omie
-
-- Sincroniza pedidos de venda do Omie e seus itens para a base local.
-- Consulta dados do cliente e dados de entrega para completar cada pedido.
-- Atualiza pedidos já importados usando o identificador do pedido no Omie, evitando duplicá-los a cada sincronização.
-- Ignora pedidos cancelados ou faturados na importação para o quadro operacional.
-- Mostra pedidos ativos em um quadro com etapa, cliente, valores, peso e tipo/valor de frete.
-- Detecta regras configuradas pela empresa a partir do texto de observações do pedido; há reconhecimento auxiliar dos termos `F.C` e `F.U`.
-
-O serviço de integração utiliza a API do Omie. Sem as credenciais configuradas, a sincronização não consegue consultar pedidos.
-
 ### Central de cadastros
 
 - **Fornecedores e origens:** empresas, produtores e fazendas, com busca, inativação e relacionamento entre origens.
@@ -107,7 +95,7 @@ O serviço de integração utiliza a API do Omie. Sem as credenciais configurada
 
 ### Configurações e Portal Master
 
-- A página **Configurações de Sistema** apresenta protótipos de opções de interface, fluxo de trabalho, segurança e performance. Os controles dessa tela são demonstrativos e não estão ligados a uma rota de gravação; permissões efetivas são gerenciadas pelos perfis da equipe.
+- A página **Configurações** permite escolher o tema claro ou escuro e o idioma da interface entre português do Brasil e inglês. O padrão é português com tema claro. O navegador guarda as preferências.
 - Usuários autorizados pelo perfil `dev_access` acessam o Portal Master.
 - O Portal Master cria empresas e seu primeiro usuário administrador, consulta os dados cadastrados, atualiza empresas, registra pagamentos e ativa ou suspende o acesso.
 - A empresa controla quais módulos estão habilitados. A suspensão da empresa bloqueia o acesso web e invalida tokens de API apresentados por usuários daquela unidade.
@@ -148,14 +136,13 @@ Há uma página pública de política de privacidade disponível pela rota `/pol
 - **Tenant:** `MainCompany` representa a empresa principal/unidade que utiliza o sistema. Usuários, perfis e registros operacionais carregam `main_company_id`.
 - **Escopo por empresa:** o trait `BelongsToCompany` adiciona um escopo global às consultas dos modelos que o utilizam. No navegador, o contexto vem da empresa guardada na sessão; na API, vem do usuário autenticado. No console, esse escopo não é aplicado para permitir manutenção e seeders.
 - **Perfil do usuário:** permissões são armazenadas como JSON no perfil. `User::hasPermission()` verifica a permissão individual e reconhece `all_access` e `dev_access` como níveis administrativos abrangentes, com tratamento específico para o próprio `dev_access`.
-- **Módulos da empresa:** flags como `mod_stock`, `mod_lab`, `mod_roast` e `mod_logistics` representam módulos habilitados para a empresa. O menu e os controladores também usam permissões do perfil.
-- **Produção:** existe uma opção/flag no menu e nos dados da empresa, mas não há um módulo operacional correspondente implementado nas rotas web atuais.
+- **Módulos da empresa:** as flags `mod_stock`, `mod_lab` e `mod_roast` representam módulos habilitados para a empresa. O menu e os controladores também usam permissões do perfil.
 - **Portal Master:** rotas administrativas são protegidas pela permissão `dev_access`.
 - **API:** o login emite um token pessoal do Laravel Sanctum. Rotas de laboratório e torra exigem token, empresa ativa e permissões adequadas.
 
 > A aplicação combina controles no menu, gates/middlewares e verificações nos controladores. Ao criar novas rotas ou ações, aplique também a autorização e o filtro por empresa no servidor; ocultar um link na interface não protege uma rota.
 
-## API e integrações
+## API
 
 ### API móvel
 
@@ -169,10 +156,6 @@ Rotas autenticadas incluem:
 
 O middleware limita chamadas da API a 60 requisições por minuto por usuário autenticado ou endereço IP, conforme configurado no `RouteServiceProvider`.
 
-### Integração Omie
-
-O serviço `App\Services\OmieService` usa chamadas HTTP para listar pedidos e consultar clientes. As rotas e o mapeamento da importação estão no `LogisticsController`. Configure `OMIE_APP_KEY` e `OMIE_APP_SECRET` no ambiente antes de usar o botão de sincronização.
-
 ## Tecnologias
 
 ### Backend
@@ -182,7 +165,6 @@ O serviço `App\Services\OmieService` usa chamadas HTTP para listar pedidos e co
 - **Banco relacional:** configuração de exemplo usa MySQL (`DB_CONNECTION=mysql`). As migrations do Laravel definem as tabelas e chaves estrangeiras.
 - **Eloquent ORM:** modelos, relacionamentos, casts, escopos globais e eventos de persistência.
 - **Laravel Sanctum:** tokens pessoais para autenticação da API.
-- **Laravel HTTP Client/Guzzle:** comunicação HTTP com serviços externos, incluindo Omie.
 - **barryvdh/laravel-dompdf:** geração de relatórios PDF.
 - **Carbon:** datas, períodos e filtros dos indicadores.
 
@@ -206,7 +188,6 @@ app/
 │   ├── Controllers/       # Fluxos web, API, autenticação e Portal Master
 │   └── Middleware/        # Verificações compartilhadas (ex.: empresa ativa)
 ├── Models/                # Entidades Eloquent e regras de persistência
-├── Services/              # Integrações externas, como Omie
 └── Traits/                # Comportamentos reutilizáveis, como escopo multiempresa
 
 database/
@@ -225,7 +206,7 @@ routes/
 └── auth.php               # Login, identificação por CNPJ e logout
 ```
 
-O fluxo web segue o padrão rota → controlador → modelos/serviços → view Blade ou resposta JSON. Regras como cálculo da nota da xícara vivem no modelo; operações compostas de estoque, prova e logística usam transações de banco quando apropriado. As migrations são a fonte de criação do esquema e podem ser consultadas junto com os modelos para os detalhes de cada coluna.
+O fluxo web segue o padrão rota → controlador → modelos/serviços → view Blade ou resposta JSON. Regras como cálculo da nota da xícara vivem no modelo; operações compostas de estoque e prova usam transações de banco quando apropriado. As migrations são a fonte de criação do esquema e podem ser consultadas junto com os modelos para os detalhes de cada coluna.
 
 ## Modelo de dados
 
@@ -238,7 +219,6 @@ As entidades centrais incluem:
 | Estoque | `green_coffee_lots`, `green_coffee_lot_locations`, `stock_movements`, `lot_attachments`, `inventory_sessions`, `inventory_adjustments` | Lotes, endereços, entradas/saídas, arquivos e auditorias físicas. |
 | Qualidade | `sensory_profiles`, `sensory_profile_components`, `cupping_profiles`, `cupping_sessions`, `cupping_items`, `cups`, `tags`, `cup_tag` | Composição de perfis, mesas, itens, avaliações e marcações sensoriais. |
 | Torra | `roast_demands`, `roasting_batches`, `roast_logs`, `machines`, `machine_maintenances`, `machine_cleaning_logs` | Demandas e execução de bateladas, máquinas e histórico operacional. |
-| Logística | `logistic_orders`, `logistic_order_items`, `logistic_order_departments`, `logistic_rules`, `carriers` | Pedidos sincronizados, itens e regras auxiliares. |
 | Administração | `company_payments` | Histórico de pagamentos registrado no Portal Master. |
 
 `MainCompany` é a empresa tenant. O modelo `Company` é uma entidade de origem/negócio cadastrada dentro do contexto do tenant; não deve ser confundido com a empresa principal que controla acesso e isolamento.
@@ -280,7 +260,7 @@ As entidades centrais incluem:
    php artisan db:seed
    ```
 
-   O `DatabaseSeeder` chama `DemoCompanySeeder`, que configura a empresa e o acesso descritos na seção seguinte.
+   O `DatabaseSeeder` configura a empresa, o acesso e os dados de demonstração descritos na seção seguinte.
 
 5. Instale e compile os assets locais.
 
@@ -304,44 +284,28 @@ As migrations devem ser executadas antes dos seeders. O uso de `php artisan migr
 
 ## Seeder e acesso de demonstração
 
-O seeder `Database\Seeders\DemoCompanySeeder` cria ou atualiza a empresa do CNPJ fixo `99999999999999`, atribui a ela um nome aleatório, habilita os módulos e prepara um perfil com acesso administrativo e um usuário padrão.
+O seeder `DatabaseSeeder` configura a empresa de demonstração com todos os módulos habilitados e um usuário com perfil de desenvolvedor.
 
 | Campo | Valor |
 |---|---|
+| Empresa | `empresa teste` |
 | CNPJ | `99999999999999` |
 | Usuário | `zevagner` |
 | Senha | `1572` |
 
-Execute somente o seeder específico com:
-
-```bash
-php artisan db:seed --class=DemoCompanySeeder
-```
-
-Ou execute o `DatabaseSeeder`, que o chama:
+Execute o seeder após aplicar as migrations.
 
 ```bash
 php artisan db:seed
 ```
 
-O seeder é repetível: mantém uma empresa por CNPJ e um usuário `zevagner` por empresa, atualizando o perfil e a senha para os valores de demonstração. O nome aleatório é escolhido novamente quando o seeder roda. Essas credenciais são públicas e servem apenas para desenvolvimento/demonstração; não as utilize em produção.
+Os dados incluem fornecedores, produtores, fazendas, 12 amostras, 12 lotes endereçados, movimentações de estoque, um inventário finalizado, 12 mesas de prova, máquinas com histórico e 8 demandas de torra.
 
-## Configurações de integração
+Novas execuções reutilizam os registros de demonstração e reaplicam as credenciais e permissões do desenvolvedor. Use essas credenciais apenas em ambientes de desenvolvimento e demonstração.
 
-### Omie
+## Arquivos públicos
 
-Adicione as credenciais ao `.env` do ambiente que executará a sincronização:
-
-```dotenv
-OMIE_APP_KEY=sua_chave
-OMIE_APP_SECRET=seu_segredo
-```
-
-Não versione credenciais reais. Depois de alterar variáveis de configuração em ambiente com cache, execute `php artisan config:clear`.
-
-### Arquivos públicos
-
-Fotos de usuários e anexos são gravados no disco `public`. Em instalação local, `php artisan storage:link` cria o link entre `public/storage` e `storage/app/public`. Em produção, configure permissões de escrita para os diretórios `storage` e `bootstrap/cache` e sirva o link público conforme o document root da aplicação.
+Fotos de usuários usam o disco `public`. Em instalação local, `php artisan storage:link` cria o link entre `public/storage` e `storage/app/public`. Os novos anexos de lotes de café verde ficam em `storage/app/green-coffee-attachments` e são servidos por uma rota autenticada, que também lê anexos antigos em `storage/app/public/attachments`. Em produção, configure permissões de escrita para os diretórios `storage` e `bootstrap/cache` e sirva o link público conforme o document root da aplicação.
 
 ## Comandos úteis
 
@@ -372,8 +336,6 @@ php artisan test
 
 - A versão declarada é Laravel 8 (`^8.75`), não Laravel 11.
 - O `composer.json` declara suporte a PHP 7.3+, mas o código atual usa recursos que exigem PHP 8.0+. Use PHP 8.0 ou superior e verifique extensões/lockfile no ambiente de implantação.
-- O nome e o CNPJ de demonstração são reutilizados pelo `DemoCompanySeeder`; só pode haver uma empresa com esse CNPJ no banco.
-- A sincronização Omie depende das chaves da conta e de conectividade externa.
 - Algumas bibliotecas de interface são carregadas de CDNs; a compilação local do Mix não substitui essas referências externas.
 - O repositório fornece endpoints de integração mobile, mas não contém o aplicativo móvel consumidor.
 - Configure `APP_DEBUG=false`, HTTPS, credenciais próprias e senhas seguras antes de publicar o sistema.

@@ -25,12 +25,11 @@ class RouteServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
 
         $this->routes(function () {
-            // Rotas de API (Geralmente para Mobile ou integrações externas)
             Route::prefix('api')
                 ->middleware('api')
                 ->group(base_path('routes/api.php'));
 
-            // Rotas WEB (Seu Painel Master deve estar aqui)
+            // As rotas web são registradas depois das rotas de API, inclusive para URIs compartilhadas.
             Route::middleware('web')
                 ->group(base_path('routes/web.php'));
         });
@@ -42,7 +41,6 @@ class RouteServiceProvider extends ServiceProvider
     protected function configureRateLimiting()
     {
         RateLimiter::for('api', function (Request $request) {
-            // Compatível com PHP 7.4
             return Limit::perMinute(60)->by(optional($request->user())->id ?: $request->ip());
         });
     }

@@ -4,7 +4,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-// Usar "return new class" elimina o conflito de nomes
 return new class extends Migration
 {
     /**

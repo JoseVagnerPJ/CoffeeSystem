@@ -17,13 +17,13 @@ class CuppingSession extends Model
 
     protected $fillable = [
         'main_company_id',
-        'cupping_profile_id', // Novo: Vínculo com o perfil de atributos
-        'uuid',               // Novo: Identificador único para o QR-Code
+        'cupping_profile_id',
+        'uuid',
         'title', 
         'session_date', 
         'created_by', 
         'status',
-        'is_blind',           // Novo: Flag para prova às cegas
+        'is_blind',
         'items_count',
         'notes',
         'started_at',
@@ -45,7 +45,7 @@ class CuppingSession extends Model
      */
     protected static function booted()
     {
-        // Gera o UUID automaticamente ao criar uma nova sessão
+        // O QR code da prova pública usa o UUID gerado na criação da mesa.
         static::creating(function ($session) {
             $session->uuid = (string) Str::uuid();
         });
@@ -54,6 +54,18 @@ class CuppingSession extends Model
     protected function serializeDate(\DateTimeInterface $date)
     {
         return $date->format('Y-m-d H:i:s');
+    }
+
+    public function attributesToArray()
+    {
+        $attributes = parent::attributesToArray();
+        foreach (['started_at', 'finished_at'] as $field) {
+            if (!empty($attributes[$field])) {
+                $attributes[$field] = \App\Support\OperationalTime::local($this->$field)->format('Y-m-d H:i:s');
+            }
+        }
+
+        return $attributes;
     }
 
     /**

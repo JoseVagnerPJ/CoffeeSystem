@@ -6,36 +6,33 @@ use App\Http\Controllers\GreenCoffeeLotController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\MachineController;
 use App\Http\Controllers\SampleController;
-use App\Http\Controllers\LogisticsController;
 use App\Http\Controllers\SensoryProfileController;
 use App\Http\Controllers\CuppingProfileController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\Api\CuppingController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\RoastController;
+use App\Http\Controllers\SettingsController;
+use App\Http\Middleware\ActivateWorkModule;
+use App\Http\Middleware\RoastAccess;
+use App\Support\WorkModule;
 
-    // Rota pública para a Política de Privacidade
-    Route::get('/politica-de-privacidade', function () {
-        return view('privacy');
-    })->name('privacy');
+Route::get('/politica-de-privacidade', function () {
+    return view('privacy');
+})->name('privacy');
 
-    // --- MÓDULO: PROVAS DOS VISITANTES ---
-    Route::prefix('prova/v1')->group(function () {
-    // Tela inicial para Nome/CPF
+// O UUID da mesa identifica o fluxo público aberto pelo QR code.
+Route::prefix('prova/v1')->group(function () {
     Route::get('/{uuid}', [App\Http\Controllers\CuppingVisitorController::class, 'landing'])->name('visitor.landing');
     
-    // Processa a entrada do visitante
     Route::post('/{uuid}/join', [App\Http\Controllers\CuppingVisitorController::class, 'join'])->name('visitor.join');
 
-    // Tela de Prova (Protegida por lógica interna do Controller)
     Route::get('/{uuid}/evaluation', [App\Http\Controllers\CuppingVisitorController::class, 'evaluation'])->name('visitor.evaluation');
     
-    // Salva as avaliações
     Route::post('/{uuid}/submit', [App\Http\Controllers\CuppingVisitorController::class, 'submit'])->name('visitor.submit');
     
-    // Tela de agradecimento
     Route::get('/{uuid}/success', [App\Http\Controllers\CuppingVisitorController::class, 'success'])->name('visitor.success');
-    });
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -48,28 +45,29 @@ require __DIR__.'/auth.php';
 |--------------------------------------------------------------------------
 | Rotas Protegidas do Navegador (Web) - Q-Grader e Gestão
 |--------------------------------------------------------------------------
-| Adicionado o middleware 'company.active' para validar o status do terminal.
+| O middleware company.active bloqueia o acesso de unidades suspensas.
 */
 Route::middleware(['auth', 'company.active'])->group(function () {
-    
-    // Dashboard Principal
+    $roastingWorkspace = ActivateWorkModule::class . ':' . WorkModule::ROASTING;
+
     Route::get('/', [DashboardController::class, 'index'])->name('inicio');
+    Route::post('/modules/{module}', [DashboardController::class, 'selectModule'])->name('modules.select');
     Route::get('/dashboard/movimentacao-data', [DashboardController::class, 'getMovimentacaoData'])->name('dashboard.movimentacao_data');
     Route::get('/dashboard/laboratorio-data', [DashboardController::class, 'getLaboratorioData'])->name('dashboard.laboratorio_data');
 
-    // --- MÓDULO: ESTOQUE VERDE ---
-    Route::prefix('green-coffee')->name('estoque.')->group(function () {
-        Route::get('/', [GreenCoffeeLotController::class, 'index'])->name('index');
+    Route::prefix('green-coffee')->name('estoque.')->group(function () use ($roastingWorkspace) {
+        Route::get('/', [GreenCoffeeLotController::class, 'index'])->middleware($roastingWorkspace)->name('index');
         Route::post('/store', [GreenCoffeeLotController::class, 'store'])->name('store');
-        Route::get('/{id}', [GreenCoffeeLotController::class, 'show'])->name('show'); 
+        Route::get('/{id}', [GreenCoffeeLotController::class, 'show'])->whereNumber('id')->name('show');
         Route::delete('/{id}', [GreenCoffeeLotController::class, 'destroy'])->name('destroy');
         Route::get('/capture/{id}', [GreenCoffeeLotController::class, 'capture'])->name('capture');
         Route::get('/clear-capture', [GreenCoffeeLotController::class, 'clearCapture'])->name('clear-capture');
         Route::post('/{id}/attach', [GreenCoffeeLotController::class, 'storeAttachment'])->name('attach');
+        Route::get('/{id}/attachments', [GreenCoffeeLotController::class, 'attachments'])->name('attachments');
+        Route::get('/attachment/{id}', [GreenCoffeeLotController::class, 'showAttachment'])->name('attachment.show');
         Route::delete('/attachment/{id}', [GreenCoffeeLotController::class, 'destroyAttachment'])->name('attachment.destroy');
         Route::post('/registrar-saida', [GreenCoffeeLotController::class, 'registrarSaida'])->name('registrar-saida');
 
-        // GRUPO DE INVENTÁRIO (AUDITORIA MENSAL)
         Route::prefix('inventory')->name('inventory.')->group(function () {
             Route::post('/start', [GreenCoffeeLotController::class, 'startInventory'])->name('start');
             Route::post('/store', [GreenCoffeeLotController::class, 'storeInventoryAdjustment'])->name('store');
@@ -78,9 +76,8 @@ Route::middleware(['auth', 'company.active'])->group(function () {
         });
     });
 
-    // --- MÓDULO: LABORATÓRIO ---
-    Route::prefix('laboratory')->group(function () {
-        Route::get('/', [LaboratoryController::class, 'index'])->name('laboratorio');
+    Route::prefix('laboratory')->group(function () use ($roastingWorkspace) {
+        Route::get('/', [LaboratoryController::class, 'index'])->middleware($roastingWorkspace)->name('laboratorio');
         Route::post('/store', [LaboratoryController::class, 'store'])->name('laboratory.store');
         Route::delete('/{id}', [LaboratoryController::class, 'destroy'])->name('laboratory.destroy');
         Route::get('/cup-tech-info/{index}', [LaboratoryController::class, 'getTechInfo'])->name('laboratory.tech-info');
@@ -89,42 +86,35 @@ Route::middleware(['auth', 'company.active'])->group(function () {
         Route::get('/cupping-pdf/{id}', [LaboratoryController::class, 'generatePdf'])->name('laboratory.cupping-pdf');
     });
 
-    // --- MÓDULO: TORREFAÇÃO ---
-    Route::prefix('roasting')->name('roasting.')->group(function () {
-        Route::get('/', [RoastController::class, 'index'])->name('index'); 
-        Route::post('/store', [RoastController::class, 'store'])->name('store');
-        Route::patch('/update-status', [RoastController::class, 'updateStatus'])->name('updateStatus');
+    Route::prefix('roasting')->name('roasting.')->middleware(RoastAccess::class)->group(function () use ($roastingWorkspace) {
+        Route::get('/', [RoastController::class, 'index'])->middleware($roastingWorkspace)->name('index');
         Route::get('/stats', [RoastController::class, 'getStats'])->name('stats');
-        Route::get('/search-lots', [RoastController::class, 'searchLots'])->name('search.lots');
-        Route::get('/search-profiles', [RoastController::class, 'searchProfiles'])->name('search.profiles');
-        Route::get('/search-mestres', [RoastController::class, 'searchMestres'])->name('search.mestres');
         Route::get('/lot-info/{id}', [RoastController::class, 'getLotInfo'])->name('lot-info');
-        Route::post('/update-order', [RoastController::class, 'updateOrder'])->name('update-order');
-        Route::post('/request-split', [RoastController::class, 'webRequestSplit'])->name('webRequestSplit');
-        Route::post('/batches/{id}/start', [RoastController::class, 'apiStartBatch']);
-        Route::post('/batches/{id}/finish', [RoastController::class, 'apiFinishBatch']);
-        Route::post('/batches/{id}/discard', [RoastController::class, 'apiDiscardBatch']);
-        Route::post('/machines/{id}/clean', [RoastController::class, 'apiRegisterCleaning']);
+
+        Route::middleware(RoastAccess::class . ':full')->group(function () {
+            Route::post('/store', [RoastController::class, 'store'])->name('store');
+            Route::get('/search-lots', [RoastController::class, 'searchLots'])->name('search.lots');
+            Route::get('/search-profiles', [RoastController::class, 'searchProfiles'])->name('search.profiles');
+            Route::get('/search-mestres', [RoastController::class, 'searchMestres'])->name('search.mestres');
+            Route::post('/update-order', [RoastController::class, 'updateOrder'])->name('update-order');
+            Route::post('/demands/{id}/split', [RoastController::class, 'apiConfirmSplit'])->name('demands.split');
+            Route::post('/batches/{id}/start', [RoastController::class, 'apiStartBatch'])->name('batches.start');
+            Route::post('/batches/{id}/finish', [RoastController::class, 'apiFinishBatch'])->name('batches.finish');
+            Route::post('/batches/{id}/edit', [RoastController::class, 'apiUpdateBatch'])->name('batches.edit');
+            Route::post('/batches/{id}/discard', [RoastController::class, 'apiDiscardBatch'])->name('batches.discard');
+            Route::post('/machines/{id}/clean', [RoastController::class, 'apiRegisterCleaning'])->name('machines.clean');
+        });
     });
 
-    // --- MÓDULO: LOGÍSTICA ---
-    Route::prefix('logistics')->name('logistics.')->group(function () {
-        Route::get('/', [LogisticsController::class, 'index'])->name('index');
-        Route::post('/sync', [LogisticsController::class, 'syncOrders'])->name('sync');
-        Route::get('/validate-data/{id}', [LogisticsController::class, 'getValidationData']); // <--- NOVA
-    });
+    Route::view('/settings', 'settings.index')->name('settings');
+    Route::patch('/settings', [SettingsController::class, 'update'])->name('settings.update');
 
-    // --- MÓDULO: CONFIGURAÇÕES (Geral) ---
-    Route::get('/settings', [DashboardController::class, 'configuracoes'])->name('settings');
-
-    // --- GRUPO MESTRE: CADASTROS (REGISTRIES) ---
     Route::prefix('registries')->name('registries.')->group(function () {
         Route::get('/', [DashboardController::class, 'cadastros'])->name('index');
 
-        // Fornecedores
         Route::prefix('suppliers')->name('suppliers.')->group(function () {
             Route::get('/', [SupplierController::class, 'index'])->name('index');
-            Route::get('/search', [SupplierController::class, 'search'])->name('search'); // Autocomplete Web
+            Route::get('/search', [SupplierController::class, 'search'])->name('search');
             Route::get('/capture/{type}/{id}', [SupplierController::class, 'capture'])->name('capture');
             Route::get('/clear', [SupplierController::class, 'clearCapture'])->name('clear');
             Route::get('/link/{type}/{id}', [SupplierController::class, 'link'])->name('link');
@@ -134,7 +124,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
             Route::patch('/inactivate/{type}/{id}', [SupplierController::class, 'inactivate'])->name('inactivate');
         });
 
-        // Máquinas
         Route::prefix('machines')->name('machines.')->group(function () {
             Route::get('/', [MachineController::class, 'index'])->name('index');
             Route::post('/', [MachineController::class, 'store'])->name('store');
@@ -142,7 +131,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
             Route::post('/{id}/maintenance', [MachineController::class, 'storeMaintenance'])->name('storeMaintenance');
         });
 
-        // Amostras
         Route::prefix('samples')->name('samples.')->group(function () {
             Route::get('/search', [LaboratoryController::class, 'searchSamples'])->name('search'); 
             Route::get('/search-origin', [SampleController::class, 'searchOrigin'])->name('search-origin');
@@ -159,7 +147,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
             ])->parameter('', 'sample');
         });
 
-        // Perfis Sensoriais
         Route::prefix('sensory-profiles')->group(function () {
             Route::get('/', [SensoryProfileController::class, 'index'])->name('sensory-profiles.index'); 
             Route::get('/search-samples', [SensoryProfileController::class, 'searchSamples'])->name('sensory-profiles.search-samples');
@@ -175,7 +162,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
             ])->parameter('', 'sensory_profile');
         });
 
-        // --- NOVO: Perfis de Prova SCA ---
         Route::prefix('cupping-profiles')->group(function () {
             Route::resource('/', CuppingProfileController::class)->only([
                 'index', 'store', 'update', 'destroy'
@@ -187,7 +173,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
             ])->parameter('', 'cupping_profile');
         });
 
-        // Equipe e Unidade
         Route::prefix('team')->name('team.')->group(function () {
             Route::get('/', [TeamController::class, 'index'])->name('index');
             Route::patch('/company', [TeamController::class, 'updateCompany'])->name('updateCompany');
@@ -208,13 +193,10 @@ Route::middleware(['auth', 'company.active'])->group(function () {
 */
 Route::middleware(['auth:sanctum', 'company.active'])->prefix('api')->group(function () {
     
-    // ROTA: Listagem geral de amostras
     Route::get('/samples', [SampleController::class, 'index']); 
 
-    // Busca de Amostras para o Autocomplete (Mobile)
     Route::get('/samples/search', [SampleController::class, 'search'])->name('api.samples.search');
     
-    // Operações de Cupping
     Route::prefix('cupping')->group(function () {
         Route::get('/sessions', [CuppingController::class, 'index']);
         Route::post('/sessions', [CuppingController::class, 'startSession']);
@@ -222,7 +204,7 @@ Route::middleware(['auth:sanctum', 'company.active'])->prefix('api')->group(func
         Route::get('/tags', [CuppingController::class, 'getTags']);
     });
 
-// PORTAL MASTER (José Vagner) - FORA DO PREFIXO API
+    // O painel de empresas usa o prefixo /api/master-panel e exige acesso de desenvolvedor.
     Route::prefix('master-panel')->name('master.')->group(function () {
         Route::get('/companies', [App\Http\Controllers\SuperAdmin\CompanyManagerController::class, 'index'])
             ->name('companies.index')

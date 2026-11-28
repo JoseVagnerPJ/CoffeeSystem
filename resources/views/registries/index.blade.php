@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Central de Cadastros')
+@section('title', __('Central de Cadastros'))
 
 @section('content')
 <style>
@@ -22,14 +22,14 @@
     .card-modulo.locked {
         opacity: 0.6;
         cursor: not-allowed;
-        background-color: #f8f9fa;
+        background-color: var(--q-surface, #f8f9fa);
     }
 
     .icon-box {
         width: 70px;
         height: 70px;
-        background-color: var(--coffee-cream);
-        color: var(--coffee-brown);
+        background-color: var(--bs-body-bg, var(--coffee-cream));
+        color: var(--q-coffee-ink, var(--coffee-brown));
         border-radius: 15px;
         display: flex;
         align-items: center;
@@ -46,15 +46,15 @@
         position: absolute;
         top: 15px;
         right: 15px;
-        color: var(--coffee-brown);
+        color: var(--q-coffee-ink, var(--coffee-brown));
         font-size: 1.2rem;
     }
 </style>
 
 <div class="fade-in px-3">
     <div class="mb-5">
-        <h2 class="h4 fw-bold" style="color: var(--coffee-brown);">Central de Cadastros</h2>
-        <p class="text-muted">Gerencie os ativos, parceiros e a estrutura técnica da sua empresa.</p>
+        <h2 class="h4 fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Central de Cadastros') }}</h2>
+        <p class="text-muted">{{ __('Gerencie os ativos, parceiros e a estrutura técnica da sua empresa.') }}</p>
     </div>
 
     <div class="row g-4">
@@ -63,7 +63,7 @@
             @if(auth()->user()->hasPermission('supplier_full') || auth()->user()->hasPermission('supplier_view'))
                 <a href="{{ route('registries.suppliers.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -71,8 +71,8 @@
                         <i class="bi bi-truck fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Fornecedores</h5>
-                <p class="small text-muted mb-0">Fazendas, produtores e parceiros de café verde.</p>
+                <h5 class="fw-bold text-dark">{{ __('Fornecedores') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Fazendas, produtores e parceiros de café verde.') }}</p>
             @if(auth()->user()->hasPermission('supplier_full') || auth()->user()->hasPermission('supplier_view'))
                 </a>
             @else
@@ -85,7 +85,7 @@
             @if(auth()->user()->hasPermission('sample_full') || auth()->user()->hasPermission('sample_view'))
                 <a href="{{ route('registries.samples.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -93,8 +93,8 @@
                         <i class="bi bi-clipboard-pulse fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Cadastro de Amostras</h5>
-                <p class="small text-muted mb-0">Registro, classificação e controle de amostras de café.</p>
+                <h5 class="fw-bold text-dark">{{ __('Cadastro de Amostras') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Registro, classificação e controle de amostras de café.') }}</p>
             @if(auth()->user()->hasPermission('sample_full') || auth()->user()->hasPermission('sample_view'))
                 </a>
             @else
@@ -107,7 +107,7 @@
             @if(auth()->user()->hasPermission('machine_full') || auth()->user()->hasPermission('machine_view'))
                 <a href="{{ route('registries.machines.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -115,8 +115,8 @@
                         <i class="bi bi-nut fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Máquinas</h5>
-                <p class="small text-muted mb-0">Cadastro de Máquinas e equipamentos.</p>
+                <h5 class="fw-bold text-dark">{{ __('Máquinas') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Cadastro de Máquinas e equipamentos.') }}</p>
             @if(auth()->user()->hasPermission('machine_full') || auth()->user()->hasPermission('machine_view'))
                 </a>
             @else
@@ -129,7 +129,7 @@
             @if(auth()->user()->hasPermission('sensory_full') || auth()->user()->hasPermission('sensory_view'))
                 <a href="{{ route('registries.sensory-profiles.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -137,8 +137,8 @@
                         <i class="bi bi-activity fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Perfil Sensorial</h5>
-                <p class="small text-muted mb-0">Notas, aromas e características técnicas dos cafés.</p>
+                <h5 class="fw-bold text-dark">{{ __('Perfil Sensorial') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Notas, aromas e características técnicas dos cafés.') }}</p>
             @if(auth()->user()->hasPermission('sensory_full') || auth()->user()->hasPermission('sensory_view'))
                 </a>
             @else
@@ -151,7 +151,7 @@
             @if(auth()->user()->hasPermission('cupping_profile_full') || auth()->user()->hasPermission('cupping_profile_view'))
                 <a href="{{ route('registries.cupping-profiles.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -159,8 +159,8 @@
                         <i class="bi bi-award fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Perfil de Prova SCA</h5>
-                <p class="small text-muted mb-0">Configuração de protocolos e atributos de avaliação.</p>
+                <h5 class="fw-bold text-dark">{{ __('Perfil de Prova SCA') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Configuração de protocolos e atributos de avaliação.') }}</p>
             @if(auth()->user()->hasPermission('cupping_profile_full') || auth()->user()->hasPermission('cupping_profile_view'))
                 </a>
             @else
@@ -173,7 +173,7 @@
             @if(auth()->user()->hasPermission('team_full') || auth()->user()->hasPermission('team_user_only'))
                 <a href="{{ route('registries.team.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
             @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                     <i class="bi bi-lock-fill lock-badge"></i>
             @endif
                 <div class="d-flex justify-content-center">
@@ -181,8 +181,8 @@
                         <i class="bi bi-people-fill fs-1"></i>
                     </div>
                 </div>
-                <h5 class="fw-bold text-dark">Equipe</h5>
-                <p class="small text-muted mb-0">Gestão de colaboradores e acessos.</p>
+                <h5 class="fw-bold text-dark">{{ __('Equipe') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Gestão de colaboradores e acessos.') }}</p>
             @if(auth()->user()->hasPermission('team_full') || auth()->user()->hasPermission('team_user_only'))
                 </a>
             @else

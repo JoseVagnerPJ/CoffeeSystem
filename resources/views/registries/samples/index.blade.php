@@ -1,74 +1,57 @@
 @extends('layouts.app')
 
-@section('title', 'Gestão de Amostras')
+@section('title', __('Gestão de Amostras'))
 
 @section('content')
 <div class="px-3">
     {{-- Header Reorganizado --}}
     <div class="row align-items-center mb-4 g-3">
-        <div class="col-lg-3">
-            <h2 class="h4 fw-bold mb-0" style="color: var(--coffee-brown);">Cadastro de Amostras</h2>
-            <p class="text-muted small mb-0">Rastreabilidade técnica de cafés.</p>
-        </div>
-        
-        {{-- Pesquisa Centralizada e Extendida --}}
         <div class="col-lg-6">
-            <form action="{{ route('registries.samples.index') }}" method="GET" id="mainSearchForm">
-                {{-- Mantém os filtros ativos na URL se houver --}}
-                @foreach(request()->except('search') as $key => $value)
-                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
-                @endforeach
-                
-                <div class="input-group shadow-sm mx-auto" style="max-width: 700px;">
-                    <span class="input-group-text bg-white border-end-0">
-                        <i class="bi bi-search text-muted"></i>
-                    </span>
-                    <input type="text" name="search" class="form-control border-start-0 ps-0 py-2" 
-                           placeholder="Nome, lote ou variedade..." value="{{ request('search') }}">
-                    
-                    <button type="button" class="btn btn-outline-dark px-3 d-flex align-items-center gap-2" 
-                            data-bs-toggle="modal" data-bs-target="#modalFilterSample">
-                        <i class="bi bi-sliders"></i>
-                        <span class="d-none d-md-inline">Filtros</span>
-                    </button>
-                    
-                    <button type="submit" class="btn btn-dark px-4 fw-bold">Buscar</button>
-                </div>
-            </form>
+            <h2 class="h4 fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Cadastro de Amostras') }}</h2>
+            <p class="text-muted small mb-0">{{ __('Rastreabilidade técnica de cafés.') }}</p>
         </div>
 
-        <div class="col-lg-3 text-lg-end">
-            <a href="{{ route('registries.index') }}" class="btn btn-sm btn-outline-dark rounded-pill px-3 me-2">Voltar</a>
+        <div class="col-lg-6 text-lg-end">
+            <a href="{{ route('registries.index') }}" class="btn btn-sm btn-outline-dark rounded-pill px-3 me-2">{{ __('Voltar') }}</a>
             
             {{-- PERMISSÃO: APENAS SAMPLE_FULL PODE CRIAR --}}
             @if(auth()->user()->hasPermission('sample_full'))
                 <button type="button" class="btn btn-success shadow-sm d-inline-flex align-items-center px-4 py-2" 
                         data-bs-toggle="modal" data-bs-target="#modalCreateSample">
-                    <i class="bi bi-plus-lg me-2"></i> Nova Amostra
+                    <i class="bi bi-plus-lg me-2"></i> {{ __('Nova Amostra') }}
                 </button>
             @else
                 <button type="button" class="btn btn-success shadow-sm d-inline-flex align-items-center px-4 py-2 opacity-50" 
-                        onclick="alert('Você não tem permissão para acessar esse módulo!')">
-                    <i class="bi bi-lock-fill me-2"></i> Nova Amostra
+                        onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
+                    <i class="bi bi-lock-fill me-2"></i> {{ __('Nova Amostra') }}
                 </button>
             @endif
         </div>
     </div>
 
     <div class="card border-0 shadow-sm pt-3">
+        @include('components.list-toolbar', [
+            'tableId' => 'samplesTable',
+            'toolbarClass' => 'px-3',
+            'searchAction' => route('registries.samples.index'),
+            'searchParameters' => $sampleFilters,
+            'placeholder' => __('Nome, variedade ou lote...'),
+            'filterModal' => 'modalFilterSample',
+            'filterCount' => count($sampleFilters),
+        ])
         <div class="table-responsive">
-            <table class="table table-hover align-middle">
+            <table id="samplesTable" data-list-table class="table table-hover align-middle">
                 <thead class="bg-light">
                     <tr>
-                        <th class="ps-4">Lote Interno</th>
-                        <th>Nome / Apelido</th>
-                        <th>Origem (Fornecedor)</th>
-                        <th>Data</th>
-                        <th>Variedade</th>
-                        <th>Processo</th>
-                        <th>Fermentação</th>
-                        <th>Peneira</th>
-                        <th class="text-end pe-4">Ações</th>
+                        <th class="ps-4">{{ __('Lote Interno') }}</th>
+                        <th>{{ __('Nome / Apelido') }}</th>
+                        <th>{{ __('Origem (Fornecedor)') }}</th>
+                        <th>{{ __('Data') }}</th>
+                        <th>{{ __('Variedade') }}</th>
+                        <th>{{ __('Processo') }}</th>
+                        <th>{{ __('Fermentação') }}</th>
+                        <th>{{ __('Peneira') }}</th>
+                        <th data-list-skip class="text-end pe-4">{{ __('Ações') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -77,19 +60,19 @@
                             <td class="ps-4 fw-bold text-muted">#{{ $sample->id }}</td>
                             <td>
                                 <span class="fw-bold text-dark">{{ $sample->name }}</span>
-                                <div class="small text-muted">Lote Forn: {{ $sample->supplier_batch }}</div>
+                                <div class="small text-muted">{{ __('Lote Forn:') }} {{ $sample->supplier_batch }}</div>
                             </td>
                             <td>
-                                <div class="fw-bold text-dark">{{ $sample->origin->name ?? 'N/D' }}</div>
+                                <div class="fw-bold text-dark">{{ $sample->origin->name ?? __('N/D') }}</div>
                                 <small class="text-muted text-uppercase" style="font-size: 0.7rem;">
-                                    {{ $sample->origin_type == 'App\Models\Farm' ? 'Fazenda' : ($sample->origin_type == 'App\Models\Producer' ? 'Produtor' : 'Empresa') }}
+                                    {{ $sample->origin_type == 'App\Models\Farm' ? __('Fazenda') : ($sample->origin_type == 'App\Models\Producer' ? __('Produtor') : __('Empresa')) }}
                                 </small>
                             </td>
-                            <td>{{ \Carbon\Carbon::parse($sample->receipt_date)->format('d/m/Y') }}</td>
+                            <td data-sort-value="{{ $sample->receipt_date }}">{{ $sample->receipt_date ? \Carbon\Carbon::parse($sample->receipt_date)->format(__('d/m/Y')) : '—' }}</td>
                             <td>{{ $sample->variety }}</td>
                             <td>
-                                <span class="badge rounded-pill border text-dark fw-normal" style="background-color: var(--coffee-cream);">
-                                    {{ $sample->drying_process }}
+                                <span class="badge rounded-pill border text-dark fw-normal" style="background-color: var(--bs-body-bg, var(--coffee-cream));">
+                                    {{ __($sample->drying_process) }}
                                 </span>
                             </td>
                             <td>{{ $sample->fermentation ?? '-' }}</td>
@@ -102,20 +85,20 @@
                                                 data-sample-id="{{ $sample->id }}"><i class="bi bi-eye-fill fs-5"></i></button>
                                     @else
                                         <button type="button" class="btn btn-sm btn-outline-secondary border-0 opacity-50" 
-                                                onclick="alert('Você não tem permissão para acessar esse módulo!')">
+                                                onclick="alert({{ json_encode(__('Você não tem permissão para acessar esse módulo!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                                             <i class="bi bi-lock-fill fs-5"></i>
                                         </button>
                                     @endif
                                     
                                     {{-- PERMISSÃO: APENAS SAMPLE_FULL PODE EXCLUIR --}}
                                     @if(auth()->user()->hasPermission('sample_full'))
-                                        <form action="{{ route('registries.samples.destroy', $sample->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Excluir?');">
+                                        <form action="{{ route('registries.samples.destroy', $sample->id) }}" method="POST" class="d-inline" onsubmit="return confirm({{ json_encode(__('Excluir?'), JSON_HEX_APOS | JSON_HEX_QUOT) }});">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="btn btn-sm btn-outline-danger border-0"><i class="bi bi-trash-fill fs-5"></i></button>
                                         </form>
                                     @else
                                         <button type="button" class="btn btn-sm btn-outline-secondary border-0 opacity-50" 
-                                                onclick="alert('Você não tem permissão para excluir amostras!')">
+                                                onclick="alert({{ json_encode(__('Você não tem permissão para excluir amostras!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                                             <i class="bi bi-lock-fill fs-5"></i>
                                         </button>
                                     @endif
@@ -123,7 +106,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="text-center py-5 text-muted">Nenhuma amostra encontrada.</td></tr>
+                        <tr><td colspan="9" class="text-center py-5 text-muted">{{ __('Nenhuma amostra encontrada.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>
@@ -154,7 +137,7 @@
             $.get('/registries/samples/' + sampleId + '/info', function(data) { 
                 modalContent.html(data); 
             }).fail(function() {
-                modalContent.html('<div class="modal-body text-center py-4 text-danger">Erro ao carregar informações.</div>');
+                modalContent.html('<div class="modal-body text-center py-4 text-danger">{{ __('Erro ao carregar informações.') }}</div>');
             });
         });
     });

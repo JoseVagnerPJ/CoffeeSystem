@@ -19,7 +19,6 @@ class CreateInventorySessionsTable extends Migration
             $table->foreignId('user_id')->constrained();
             $table->date('inventory_date');
             
-            // ALTERADO: De enum para string para evitar erros de truncamento (Data truncated)
             $table->string('status')->default('aberto'); 
             
             $table->decimal('total_diff_kg', 12, 2)->default(0);

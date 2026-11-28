@@ -25,7 +25,7 @@ class LoginRequest extends FormRequest
     {
         $this->ensureIsNotRateLimited();
 
-        // Pegamos o ID da empresa que foi salvo na sessão no Passo 1 (CNPJ)
+        // O mesmo nome de usuário pode existir em unidades diferentes.
         $companyId = session('login_company_id');
 
         $credentials = [

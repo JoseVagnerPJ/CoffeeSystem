@@ -21,15 +21,11 @@ class CreateMainCompaniesTable extends Migration
             $table->boolean('is_active')->default(true);
             $table->string('map_view')->default('default');
             
-            // --- NOVOS CAMPOS PARA O PORTAL MASTER ---
-            // Controle de Módulos (Booleanos)
             $table->boolean('mod_lab')->default(false);
             $table->boolean('mod_stock')->default(false);
             $table->boolean('mod_roast')->default(false);
-            $table->boolean('mod_prod')->default(false);
-            $table->boolean('mod_logistics')->default(false);
             
-            // Cache do último pagamento para performance na listagem
+            // A listagem de unidades consulta o último pagamento sem agregar o histórico.
             $table->date('last_payment_date')->nullable();
             
             $table->timestamps();

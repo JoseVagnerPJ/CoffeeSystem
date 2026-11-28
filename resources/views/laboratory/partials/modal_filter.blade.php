@@ -2,34 +2,35 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
             <div class="modal-header border-0 pt-4 px-4">
-                <h5 class="fw-bold mb-0" style="color: var(--coffee-brown);">
-                    <i class="bi bi-funnel me-2"></i>Filtros Avançados
+                <h5 class="fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">
+                    <i class="bi bi-funnel me-2"></i>{{ __('Filtros Avançados') }}
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
             <form action="{{ route('laboratorio') }}" method="GET">
+                <input type="hidden" name="chart_filter" value="{{ $filter }}">
+                <input type="hidden" name="search" data-list-linked-search="mesasTable" value="{{ $labSearch }}">
                 <div class="modal-body p-4">
                     {{-- Filtro por Nome e Amostra --}}
                     <div class="mb-3">
-                        <label class="small fw-bold text-muted text-uppercase mb-1">Busca Geral</label>
+                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Busca Geral') }}</label>
                         <div class="row g-2">
                             <div class="col-6">
                                 <input type="text" name="title" class="form-control form-control-sm border-light-subtle bg-light" 
-                                       placeholder="Nome da Mesa" value="{{ request('title') }}">
+                                       placeholder="{{ __('Nome da Mesa') }}" value="{{ request('title') }}">
                             </div>
                             <div class="col-6">
                                 <input type="text" name="cup_nickname" class="form-control form-control-sm border-light-subtle bg-light" 
-                                       placeholder="Apelido da Xícara" value="{{ request('cup_nickname') }}">
+                                       placeholder="{{ __('Apelido da Xícara') }}" value="{{ request('cup_nickname') }}">
                             </div>
                         </div>
                     </div>
 
-                    {{-- NOVO: Filtro por Perfil de Prova --}}
                     <div class="mb-3">
-                        <label class="small fw-bold text-muted text-uppercase mb-1">Perfil de Prova (Protocolo)</label>
+                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Perfil de Prova (Protocolo)') }}</label>
                         <select name="cupping_profile_id" class="form-select form-select-sm border-light-subtle bg-light">
-                            <option value="">Todos os Perfis</option>
+                            <option value="">{{ __('Todos os Perfis') }}</option>
                             @foreach($profiles as $profile)
                                 <option value="{{ $profile->id }}" {{ request('cupping_profile_id') == $profile->id ? 'selected' : '' }}>
                                     {{ $profile->name }}
@@ -42,7 +43,7 @@
 
                     {{-- Filtro por Data --}}
                     <div class="mb-3">
-                        <label class="small fw-bold text-muted text-uppercase mb-1">Período da Mesa</label>
+                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Período da Mesa') }}</label>
                         <div class="row g-2">
                             <div class="col-6">
                                 <input type="date" name="start_date" class="form-control form-control-sm border-light-subtle bg-light" 
@@ -59,16 +60,16 @@
                     <div class="mb-3">
                         <div class="row g-2">
                             <div class="col-6">
-                                <label class="small fw-bold text-muted text-uppercase mb-1">Status</label>
+                                <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Status') }}</label>
                                 <select name="status" class="form-select form-select-sm border-light-subtle bg-light">
-                                    <option value="">Todos</option>
-                                    <option value="aberto" {{ request('status') == 'aberto' ? 'selected' : '' }}>Aberto</option>
-                                    <option value="finalizado" {{ request('status') == 'finalizado' ? 'selected' : '' }}>Finalizado</option>
+                                    <option value="">{{ __('Todos') }}</option>
+                                    <option value="aberto" {{ request('status') == 'aberto' ? 'selected' : '' }}>{{ __('Aberto') }}</option>
+                                    <option value="finalizado" {{ request('status') == 'finalizado' ? 'selected' : '' }}>{{ __('Finalizado') }}</option>
                                 </select>
                             </div>
                             <div class="col-6">
-                                <label class="small fw-bold text-muted text-uppercase mb-1">Mín. Provadores</label>
-                                <input type="number" name="min_participants" class="form-control form-control-sm border-light-subtle bg-light" 
+                                <label for="labMinParticipants" class="small fw-bold text-muted text-uppercase mb-1">{{ __('Mín. Provadores') }}</label>
+                                <input type="number" min="0" id="labMinParticipants" name="min_participants" class="form-control form-control-sm border-light-subtle bg-light"
                                        placeholder="Ex: 2" value="{{ request('min_participants') }}">
                             </div>
                         </div>
@@ -78,16 +79,16 @@
 
                     {{-- Filtro por Pontuação SCA --}}
                     <div class="mb-2">
-                        <label class="small fw-bold text-muted text-uppercase mb-1">Intervalo de Pontuação (Média SCA)</label>
+                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Intervalo de Pontuação (Média SCA)') }}</label>
                         <div class="row g-2 align-items-center">
                             <div class="col-5">
-                                <input type="number" step="0.01" name="min_score" class="form-control form-control-sm border-light-subtle bg-light text-center" 
-                                       placeholder="Mín" value="{{ request('min_score') }}">
+                                <input type="number" min="0" max="100" step="0.01" name="min_score" class="form-control form-control-sm border-light-subtle bg-light text-center"
+                                       placeholder="{{ __('Mín') }}" value="{{ request('min_score') }}">
                             </div>
-                            <div class="col-2 text-center text-muted small">até</div>
+                            <div class="col-2 text-center text-muted small">{{ __('até') }}</div>
                             <div class="col-5">
-                                <input type="number" step="0.01" name="max_score" class="form-control form-control-sm border-light-subtle bg-light text-center" 
-                                       placeholder="Máx" value="{{ request('max_score') }}">
+                                <input type="number" min="0" max="100" step="0.01" name="max_score" class="form-control form-control-sm border-light-subtle bg-light text-center"
+                                       placeholder="{{ __('Máx') }}" value="{{ request('max_score') }}">
                             </div>
                         </div>
                     </div>
@@ -96,13 +97,13 @@
                 <div class="modal-footer border-0 p-4 pt-0">
                     <div class="row w-100 g-2">
                         <div class="col-4">
-                            <a href="{{ route('laboratorio') }}" class="btn btn-light w-100 rounded-pill fw-bold py-2 small border">
-                                LIMPAR
+                            <a href="{{ route('laboratorio', ['chart_filter' => $filter]) }}" class="btn btn-light w-100 rounded-pill fw-bold py-2 small border">
+                                {{ __('LIMPAR') }}
                             </a>
                         </div>
                         <div class="col-8">
                             <button type="submit" class="btn btn-dark w-100 rounded-pill fw-bold py-2 shadow">
-                                APLICAR FILTROS
+                                {{ __('APLICAR FILTROS') }}
                             </button>
                         </div>
                     </div>

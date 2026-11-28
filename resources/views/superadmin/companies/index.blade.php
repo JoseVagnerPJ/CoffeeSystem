@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Gestão Master - Empresas')
+@section('title', __('Gestão Master - Empresas'))
 
 @section('content')
 <div class="container-fluid">
@@ -11,7 +11,7 @@
             <div class="d-flex align-items-center">
                 <i class="bi bi-check-circle-fill fs-4 me-3"></i>
                 <div>
-                    <strong>Sucesso!</strong> {{ session('success') }}
+                    <strong>{{ __('Sucesso!') }}</strong> {{ session('success') }}
                 </div>
             </div>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
@@ -21,34 +21,38 @@
     {{-- Cabeçalho com Título e Botão de Ação --}}
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
-            <h2 class="fw-bold mb-0" style="color: var(--coffee-brown);">
-                <i class="bi bi-building-gear me-2"></i> Empresas Cadastradas
+            <h2 class="fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">
+                <i class="bi bi-building-gear me-2"></i> {{ __('Empresas Cadastradas') }}
             </h2>
-            <p class="text-muted small mb-0">Controle de terminais e unidades ativas no sistema.</p>
+            <p class="text-muted small mb-0">{{ __('Controle de terminais e unidades ativas no sistema.') }}</p>
         </div>
         
         <button type="button" class="btn btn-dark shadow-sm px-4 fw-bold" 
                 style="background-color: var(--coffee-brown); border-color: var(--coffee-gold); border-radius: 10px;"
                 data-bs-toggle="modal" data-bs-target="#modalCreateCompany">
-            <i class="bi bi-plus-circle me-2"></i> Nova Empresa
+            <i class="bi bi-plus-circle me-2"></i> {{ __('Nova Empresa') }}
         </button>
     </div>
 
     {{-- Tabela de Gestão Master --}}
     <div class="card border-0 shadow-sm" style="border-radius: 15px;">
         <div class="card-body p-0">
+            @include('components.list-toolbar', [
+                'tableId' => 'masterCompaniesTable',
+                'toolbarClass' => 'px-3 pt-3',
+            ])
             <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+                <table id="masterCompaniesTable" data-list-table class="table table-hover align-middle mb-0">
                     <thead style="background-color: var(--coffee-gold-light);">
                         <tr>
                             <th class="ps-4 py-3 text-center" style="width: 70px;">ID</th>
-                            <th class="py-3" style="width: 80px;">Logo</th>
-                            <th class="py-3">Razão Social / CNPJ</th>
-                            <th class="py-3 text-center">Usuários</th>
-                            <th class="py-3 text-center">Data Cadastro</th>
-                            <th class="py-3 text-center">Status</th>
-                            <th class="py-3 text-center">Último Pagamento</th>
-                            <th class="py-3 text-end pe-4">Ações</th>
+                            <th class="py-3" style="width: 80px;" data-list-skip>Logo</th>
+                            <th class="py-3">{{ __('Razão Social / CNPJ') }}</th>
+                            <th class="py-3 text-center">{{ __('Usuários') }}</th>
+                            <th class="py-3 text-center">{{ __('Data Cadastro') }}</th>
+                            <th class="py-3 text-center">{{ __('Status') }}</th>
+                            <th class="py-3 text-center">{{ __('Último Pagamento') }}</th>
+                            <th data-list-skip class="py-3 text-end pe-4">{{ __('Ações') }}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -60,7 +64,7 @@
 
                             <td>
                                 <div class="rounded-circle border d-flex align-items-center justify-content-center shadow-sm" 
-                                     style="width: 48px; height: 48px; background-color: white; overflow: hidden;">
+                                     style="width: 48px; height: 48px; background-color: var(--q-surface, white); overflow: hidden;">
                                     @if($company->logo)
                                         <img src="{{ asset('storage/' . $company->logo) }}" class="w-100 h-100" style="object-fit: cover;">
                                     @else
@@ -70,7 +74,7 @@
                             </td>
 
                             <td>
-                                <div class="fw-bold" style="color: var(--coffee-brown);">{{ $company->name }}</div>
+                                <div class="fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ $company->name }}</div>
                                 <small class="text-muted">
                                     {{ preg_replace("/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/", "$1.$2.$3/$4-$5", $company->cnpj) }}
                                 </small>
@@ -83,29 +87,28 @@
                                 </span>
                             </td>
 
-                            {{-- Data e Horário (AJUSTADO: Removido o addHours) --}}
-                            <td class="text-center">
+                            <td class="text-center" data-sort-value="{{ $company->created_at->timestamp }}">
                                 <div class="d-flex flex-column">
                                     <span class="text-muted small fw-bold">
-                                        <i class="bi bi-calendar3 me-1"></i> {{ $company->created_at->format('d/m/Y') }}
+                                        <i class="bi bi-calendar3 me-1"></i> {{ \App\Support\OperationalTime::local($company->created_at)->format(__('d/m/Y')) }}
                                     </span>
                                     <span class="text-muted" style="font-size: 0.75rem;">
-                                        <i class="bi bi-clock me-1"></i> {{ $company->created_at->format('H:i:s') }}
+                                        <i class="bi bi-clock me-1"></i> {{ \App\Support\OperationalTime::local($company->created_at)->format('H:i:s') }}
                                     </span>
                                 </div>
                             </td>
 
                             <td class="text-center">
                                 <span class="badge {{ $company->is_active ? 'bg-success' : 'bg-danger' }} opacity-75 px-3">
-                                    {{ $company->is_active ? 'Ativa' : 'Inativa' }}
+                                    {{ $company->is_active ? __('Ativa') : __('Inativa') }}
                                 </span>
                             </td>
 
-                            <td class="text-center">
+                            <td class="text-center" data-sort-value="{{ $company->last_payment_date?->timestamp }}">
                                 @if(isset($company->last_payment_date))
                                     <span class="text-success small fw-bold">
                                         <i class="bi bi-calendar-check me-1"></i>
-                                        {{ \Carbon\Carbon::parse($company->last_payment_date)->format('d/m/Y') }}
+                                        {{ \Carbon\Carbon::parse($company->last_payment_date)->format(__('d/m/Y')) }}
                                     </span>
                                 @else
                                     <span class="text-muted small italic">---</span>
@@ -117,17 +120,17 @@
                                     <button type="button" 
                                             class="btn btn-sm btn-success px-3 shadow-sm" 
                                             onclick="openPaymentModal('{{ route('master.companies.payment', $company->id) }}', '{{ $company->name }}')"
-                                            title="Registrar Pagamento">
+                                            title="{{ __('Registrar Pagamento') }}">
                                         <i class="bi bi-currency-dollar"></i>
                                     </button>
 
                                     <form action="{{ route('master.companies.toggle', $company->id) }}" 
                                           method="POST" 
-                                          onsubmit="return confirm('Tem certeza que deseja {{ $company->is_active ? 'BLOQUEAR' : 'LIBERAR' }} o acesso da empresa {{ $company->name }}?')">
+                                          onsubmit="return confirm({{ json_encode(__($company->is_active ? 'Suspender o acesso da empresa ":name"?' : 'Liberar o acesso da empresa ":name"?', ['name' => $company->name]), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                                         @csrf 
                                         @method('PATCH')
                                         <button type="submit" class="btn btn-sm {{ $company->is_active ? 'btn-outline-danger' : 'btn-outline-success' }} px-3 shadow-sm" 
-                                                title="{{ $company->is_active ? 'Suspender Acesso' : 'Liberar Acesso' }}">
+                                                title="{{ $company->is_active ? __('Suspender Acesso') : __('Liberar Acesso') }}">
                                             <i class="bi bi-{{ $company->is_active ? 'lock-fill' : 'unlock-fill' }}"></i>
                                         </button>
                                     </form>
@@ -135,7 +138,7 @@
                                     <button type="button" 
                                             class="btn btn-sm btn-outline-primary px-3 shadow-sm" 
                                             onclick="loadAndOpenViewModal('{{ $company->id }}')" 
-                                            title="Visualizar Detalhes">
+                                            title="{{ __('Visualizar Detalhes') }}">
                                         <i class="bi bi-eye"></i>
                                     </button>
                                 </div>
@@ -157,27 +160,6 @@
 
 @push('scripts')
 <script>
-// Função auxiliar (CORRIGIDA: Removida a adição de 3 horas para baixar o tempo)
-function add3Hours(dateString) {
-    if (!dateString || dateString === '--/--') return dateString;
-    try {
-        let isoFormat = dateString.includes(' ') ? dateString.replace(' ', 'T') : dateString;
-        let date = new Date(isoFormat);
-        if (isNaN(date.getTime())) return dateString;
-        
-        // Removida a linha: date.setHours(date.getHours() + 3);
-
-        let d = String(date.getDate()).padStart(2, '0');
-        let m = String(date.getMonth() + 1).padStart(2, '0');
-        let y = date.getFullYear();
-        let h = String(date.getHours()).padStart(2, '0');
-        let min = String(date.getMinutes()).padStart(2, '0');
-        let sec = String(date.getSeconds()).padStart(2, '0');
-
-        return `${d}/${m}/${y} ${h}:${min}:${sec}`;
-    } catch (e) { return dateString; }
-}
-
 async function loadAndOpenViewModal(id) {
     try {
         let url = "{{ route('master.companies.json', ':id') }}".replace(':id', id);
@@ -192,7 +174,7 @@ async function loadAndOpenViewModal(id) {
         openViewModal(data);
     } catch (error) {
         console.error('Erro ao carregar:', error);
-        alert('Erro ao carregar dados da empresa.');
+        alert(@json(__('Erro ao carregar dados da empresa.')));
     }
 }
 
@@ -205,8 +187,7 @@ function openViewModal(data) {
     document.getElementById('viewId').innerText = `#${String(data.id).padStart(2, '0')}`;
     document.getElementById('viewCnpj').innerText = data.cnpj;
     
-    // Agora exibe o tempo original do banco formatado
-    document.getElementById('viewCreatedAt').innerText = add3Hours(data.created_at);
+    document.getElementById('viewCreatedAt').innerText = data.created_at;
     
     const img = document.getElementById('viewLogoPreview');
     const icon = document.getElementById('viewLogoIcon');
@@ -231,7 +212,7 @@ function openViewModal(data) {
         data.payments.forEach(p => {
             historyBody.innerHTML += `
                 <tr>
-                    <td class="ps-3 py-2 text-muted fw-medium border-0">${add3Hours(p.date)}</td>
+                    <td class="ps-3 py-2 text-muted fw-medium border-0">${p.date}</td>
                     <td class="text-end pe-3 py-2 fw-bold text-success border-0">R$ ${p.amount}</td>
                 </tr>`;
         });

@@ -35,7 +35,6 @@ class StockMovement extends Model
 
     public function lote()
     {
-        // Aqui usamos 'lote' como apelido para 'green_coffee_lot_id'
         return $this->belongsTo(GreenCoffeeLot::class, 'green_coffee_lot_id');
     }
 

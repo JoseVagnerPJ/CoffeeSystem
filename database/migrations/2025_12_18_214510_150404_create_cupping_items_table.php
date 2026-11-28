@@ -27,7 +27,6 @@ return new class extends Migration
             $table->string('altitude')->nullable();
             $table->string('crop')->nullable();
 
-            // COLUNAS FALTANTES QUE CAUSARAM O ERRO 500
             $table->unsignedBigInteger('origin_id')->nullable();
             $table->string('origin_type')->nullable();
             

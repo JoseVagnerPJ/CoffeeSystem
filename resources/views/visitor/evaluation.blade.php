@@ -31,7 +31,7 @@ $scaConfig = [
     'eval_body' => ['label' => 'Corpo', 'field' => 'body', 'flag' => 'show_intensity_scales', 'subs' => [['label' => 'Intensidade', 'field' => 'body_level']]],
     'eval_balance' => ['label' => 'Equilíbrio', 'field' => 'balance'],
     'eval_uniformity' => ['label' => 'Uniformidade', 'field' => 'uniformity'],
-    'eval_clean_cup' => ['label' => 'Limpeza', 'field' => 'clean_cup'],
+    'eval_clean_cup' => ['label' => 'Xícara Limpa', 'field' => 'clean_cup'],
     'eval_sweetness' => ['label' => 'Doçura', 'field' => 'sweetness'],
     'eval_overall' => ['label' => 'Geral', 'field' => 'overall'],
     'eval_defects' => ['label' => 'Defeitos', 'field' => 'defects', 'flag' => 'show_defect_details']
@@ -39,30 +39,31 @@ $scaConfig = [
 ?>
 
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-bs-theme="{{ $interfaceTheme ?? 'light' }}" data-interface-palette="{{ $interfacePalette ?? 'light' }}">
 <head>
+    @include('layouts.browser-timezone')
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Q-Grader SCA</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        :root { --coffee-brown: #4E342E; --coffee-light: #8D6E63; }
-        body { background: white; font-family: -apple-system, sans-serif; padding-bottom: 60px; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+        :root { --coffee-brown: var(--q-nav, #4E342E); --coffee-light: #8D6E63; }
+        body { background: var(--q-surface, white); font-family: -apple-system, sans-serif; padding-bottom: 60px; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
         
-        .app-bar { height: 45px; display: flex; align-items: center; padding: 0 15px; border-bottom: 1px solid #eee; color: var(--coffee-brown); font-weight: bold; }
+        .app-bar { height: 45px; display: flex; align-items: center; padding: 0 15px; border-bottom: 1px solid var(--q-border, #eee); color: var(--q-coffee-ink, var(--coffee-brown)); font-weight: bold; }
         
-        .cup-selector { display: flex; overflow-x: auto; padding: 10px; gap: 10px; border-bottom: 1px solid #f0f0f0; background: #fff; scrollbar-width: none; }
-        .cup-card { min-width: 95px; border: 1px solid #eee; border-radius: 12px; padding: 8px; text-align: center; cursor: pointer; transition: all 0.2s; background: #fff; }
+        .cup-selector { display: flex; overflow-x: auto; padding: 10px; gap: 10px; border-bottom: 1px solid #f0f0f0; background: var(--q-surface, #fff); scrollbar-width: none; }
+        .cup-card { min-width: 95px; border: 1px solid var(--q-border, #eee); border-radius: 12px; padding: 8px; text-align: center; cursor: pointer; transition: all 0.2s; background: var(--q-surface, #fff); }
         .cup-card.active { background: rgba(78, 52, 46, 0.05); border: 2px solid var(--coffee-brown); }
-        .cup-card .score { font-size: 11px; font-weight: 900; color: var(--coffee-brown); }
+        .cup-card .score { font-size: 11px; font-weight: 900; color: var(--q-coffee-ink, var(--coffee-brown)); }
 
-        .info-block { padding: 16px; border-bottom: 1.5px solid #eee; margin-bottom: 12px; display: flex; gap: 10px; background: #fff; }
-        .notes-preview { background: #f8f9fa; border-radius: 8px; padding: 8px; font-size: 11px; font-style: italic; color: #666; flex: 1; max-height: 50px; overflow: hidden; }
+        .info-block { padding: 16px; border-bottom: 1.5px solid var(--q-border, #eee); margin-bottom: 12px; display: flex; gap: 10px; background: var(--q-surface, #fff); }
+        .notes-preview { background: var(--q-surface, #f8f9fa); border-radius: 8px; padding: 8px; font-size: 11px; font-style: italic; color: var(--q-muted, #666); flex: 1; max-height: 50px; overflow: hidden; }
 
         .attribute-block { margin-bottom: 30px; position: relative; }
         .attr-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
-        .attr-label { font-weight: bold; font-size: 16px; color: #3E2723; }
-        .attr-value { color: var(--coffee-brown); font-weight: 900; font-size: 22px; }
+        .attr-label { font-weight: bold; font-size: 16px; color: var(--q-coffee-ink, #3E2723); }
+        .attr-value { color: var(--q-coffee-ink, var(--coffee-brown)); font-weight: 900; font-size: 22px; }
 
         /* Sliders */
         .range-container { position: relative; padding: 30px 0 10px 0; touch-action: none; }
@@ -96,7 +97,7 @@ $scaConfig = [
             width: 100%; 
             height: 12px; 
             border-radius: 10px; 
-            background: #eee;
+            background: var(--q-muted-surface, #eee);
             outline: none;
         }
         
@@ -108,7 +109,7 @@ $scaConfig = [
             background: var(--coffee-brown);
             cursor: pointer;
             border-radius: 50%;
-            border: 2px solid #fff;
+            border: 2px solid var(--q-border, #fff);
             box-shadow: 0 2px 4px rgba(0,0,0,0.2);
         }
 
@@ -117,23 +118,24 @@ $scaConfig = [
         .roast-circle.selected { border-color: #0d6efd; transform: scale(1.1); }
         
         .binary-container { display: flex; justify-content: space-between; margin-top: 10px; }
-        .cup-icon { width: 18%; height: 50px; border: 2px solid #ddd; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #ccc; cursor: pointer; }
+        .cup-icon { width: 18%; height: 50px; border: 2px solid var(--q-border, #ddd); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 22px; color: var(--q-muted, #ccc); cursor: pointer; }
         .cup-icon.marked { background: var(--coffee-brown); color: white; border-color: var(--coffee-brown); }
 
-        .defects-box { background: #fff5f5; border: 1px solid #ffcccc; border-radius: 12px; padding: 15px; }
-        .btn-circle { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #ffcccc; background: white; color: red; font-weight: bold; }
+        .defects-box { background: var(--q-danger-surface, #fff5f5); border: 1px solid #ffcccc; border-radius: 12px; padding: 15px; }
+        .btn-circle { width: 32px; height: 32px; border-radius: 50%; border: 1px solid #ffcccc; background: var(--q-surface, white); color: red; font-weight: bold; }
     </style>
+    <link rel="stylesheet" href="{{ asset('css/interface-theme.css') }}">
 </head>
 <body>
 
-<div class="app-bar">Mesa: <?= htmlspecialchars($session['title']) ?></div>
+<div class="app-bar">{{ __('Mesa:') }} <?= htmlspecialchars($session['title']) ?></div>
 
 <div class="cup-selector" id="cupList">
     <?php foreach($session['items'] as $index => $item): ?>
     <div class="cup-card <?= $index === 0 ? 'active' : '' ?>" onclick="switchCup(<?= $index ?>)" id="card-<?= $index ?>">
-        <div style="font-size: 8px; color: #999; font-weight: bold;">#<?= $index + 1 ?></div>
-        <div style="font-size: 9px; color: #666; white-space: nowrap; overflow: hidden;">
-            <?= $session['is_blind'] ? '----' : ($item['nickname'] ?: 'Xícara') ?>
+        <div style="font-size: 8px; color: var(--q-muted, #999); font-weight: bold;">#<?= $index + 1 ?></div>
+        <div style="font-size: 9px; color: var(--q-muted, #666); white-space: nowrap; overflow: hidden;">
+            {{ $session['is_blind'] ? '----' : ($item['nickname'] ?: __('Xícara')) }}
         </div>
         <div style="font-size: 22px; margin: 4px 0;">☕</div>
         <div class="score" id="score-<?= $index ?>">0.00</div>
@@ -157,7 +159,7 @@ $scaConfig = [
     <form id="cuppingForm">
         <?php if($session['profile']['show_roast_level']): ?>
         <div class="p-3 bg-light rounded mb-4 border text-center">
-            <label class="text-secondary fw-bold mb-2 small d-block">COR DA TORRA</label>
+            <label class="text-secondary fw-bold mb-2 small d-block">{{ __('COR DA TORRA') }}</label>
             <div class="d-flex justify-content-around">
                 <?php 
                 $roastColors = ['#99702A', '#623C14', '#332112', '#17100E'];
@@ -173,7 +175,7 @@ $scaConfig = [
                 if($session['profile'][$key]): ?>
                     <div class="attribute-block">
                         <div class="attr-header">
-                            <span class="attr-label"><?= $attr['label'] ?></span>
+                            <span class="attr-label">{{ __($attr['label']) }}</span>
                             <span class="attr-value" id="val-<?= $attr['field'] ?>">6.00</span>
                         </div>
                         
@@ -187,13 +189,13 @@ $scaConfig = [
                             <div class="defects-box mt-2">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <div>
-                                        <div style="font-size:11px; font-weight:bold; color:#d9534f">XÍCARAS</div>
+                                        <div style="font-size:11px; font-weight:bold; color:#d9534f">{{ __('XÍCARAS') }}</div>
                                         <button type="button" class="btn-circle" onclick="updateDefectCups(-1)">-</button>
                                         <span id="defect-cups" class="mx-2 fw-bold fs-5">0</span>
                                         <button type="button" class="btn-circle" onclick="updateDefectCups(1)">+</button>
                                     </div>
                                     <div class="text-end">
-                                        <div style="font-size:11px; font-weight:bold; color:#d9534f">INTENSIDADE</div>
+                                        <div style="font-size:11px; font-weight:bold; color:#d9534f">{{ __('INTENSIDADE') }}</div>
                                         <div class="btn-group btn-group-sm">
                                             <input type="radio" class="btn-check" name="defect_int" id="int2" value="2" checked onchange="calcDefects()">
                                             <label class="btn btn-outline-danger" for="int2">2</label>
@@ -203,7 +205,7 @@ $scaConfig = [
                                     </div>
                                 </div>
                                 <div class="text-center mt-2 border-top border-danger pt-2">
-                                    <small class="text-danger fw-bold" id="defect-total">Subtrair: -0.0</small>
+                                    <small class="text-danger fw-bold" id="defect-total">{{ __('Subtrair: -0.0') }}</small>
                                 </div>
                             </div>
                         <?php else: ?>
@@ -232,7 +234,7 @@ $scaConfig = [
                                     <?php foreach($attr['subs'] as $sub): ?>
                                         <div class="mb-3 position-relative">
                                             <div class="d-flex justify-content-between">
-                                                <small class="text-muted fw-bold"><?= $sub['label'] ?></small>
+                                                <small class="text-muted fw-bold">{{ __($sub['label']) }}</small>
                                                 <small class="fw-bold" id="val-<?= $sub['field'] ?>">6.0</small>
                                             </div>
                                             <div class="range-container py-2">
@@ -254,7 +256,7 @@ $scaConfig = [
             <?php endif; endforeach; ?>
         </div>
 
-        <button type="button" class="btn btn-success w-100 fw-bold py-3 mb-5" onclick="finalize()">FINALIZAR PROVA</button>
+        <button type="button" class="btn btn-success w-100 fw-bold py-3 mb-5" onclick="finalize()">{{ __('FINALIZAR PROVA') }}</button>
     </form>
 </div>
 
@@ -286,9 +288,9 @@ function switchCup(index) {
     const data = evals[index];
 
     document.getElementById('displayPosition').innerText = '#' + item.position;
-    document.getElementById('displayName').innerText = session.is_blind ? '----' : (item.nickname || 'Xícara');
-    document.getElementById('displaySample').innerText = session.is_blind ? '----' : (item.sample.name || 'Avulso');
-    document.getElementById('displayNotes').innerText = session.is_blind ? '----' : (item.notes || 'Sem notas.');
+    document.getElementById('displayName').innerText = session.is_blind ? '----' : (item.nickname || @json(__('Xícara')));
+    document.getElementById('displaySample').innerText = session.is_blind ? '----' : (item.sample.name || @json(__('Avulsa')));
+    document.getElementById('displayNotes').innerText = session.is_blind ? '----' : (item.notes || @json(__('Sem notas.')));
 
     Object.keys(data).forEach(key => {
         const span = document.getElementById('val-' + key);
@@ -374,7 +376,7 @@ function calcDefects() {
     const e = evals[currentIndex];
     e.defects_intensity = parseInt(document.querySelector('input[name="defect_int"]:checked').value);
     e.defects = e.defects_cups * e.defects_intensity;
-    document.getElementById('defect-total').innerText = "Subtrair: -" + e.defects.toFixed(1);
+    document.getElementById('defect-total').innerText = @json(__('Subtrair: -')) + e.defects.toFixed(1);
     updateAllScores();
     saveDraft();
 }
@@ -399,10 +401,10 @@ function saveDraft() {
 }
 
 function finalize() {
-    if(confirm("Deseja enviar a prova?")) {
+    if(confirm(@json(__('Deseja enviar a prova?')))) {
         console.log(evals);
         localStorage.removeItem('cupping_draft_' + session.id);
-        alert("Enviado!");
+        alert(@json(__('Enviado!')));
     }
 }
 

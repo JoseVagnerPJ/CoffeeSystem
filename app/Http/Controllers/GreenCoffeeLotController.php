@@ -6,42 +6,104 @@ use Illuminate\Http\Request;
 use App\Models\GreenCoffeeLot;
 use App\Models\SensoryProfile;
 use App\Models\LotAttachment;
-use App\Models\RoastingBatch; 
 use App\Models\InventorySession;
+use App\Models\Company;
+use App\Models\Farm;
+use App\Models\Producer;
+use App\Support\OperationalTime;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB; 
+use Illuminate\Validation\Rule;
 
 class GreenCoffeeLotController extends Controller
 {
 public function index(Request $request)
 {
-    // 1. Consulta base de lotes com estoque positivo - Filtrado por empresa via Trait automática
-    $query = GreenCoffeeLot::with(['sensoryProfile', 'attachments', 'roastingBatches.machine', 'locations', 'movements'])
-        ->where('total_weight', '>', 0);
+    $stockOriginTypes = [
+        (new Producer)->getMorphClass() => __('Produtor'),
+        (new Farm)->getMorphClass() => __('Fazenda'),
+        (new Company)->getMorphClass() => __('Empresa'),
+    ];
+    $stockFilters = array_filter($request->validate([
+        'search' => 'nullable|string|max:255',
+        'reference' => 'nullable|string|max:255',
+        'supplier' => 'nullable|string|max:255',
+        'profile' => 'nullable|integer',
+        'origin_type' => ['nullable', Rule::in(array_keys($stockOriginTypes))],
+        'process' => 'nullable|string|max:255',
+        'location_row' => 'nullable|string|max:20',
+        'location_position' => 'nullable|integer|min:1',
+        'location_status' => 'nullable|in:addressed,unaddressed',
+        'date_start' => 'nullable|date_format:Y-m-d',
+        'date_end' => 'nullable|date_format:Y-m-d',
+        'min_weight' => 'nullable|numeric|min:0',
+        'max_weight' => 'nullable|numeric|min:0',
+        'min_bags' => 'nullable|integer|min:0',
+        'max_bags' => 'nullable|integer|min:0',
+    ]), static fn ($value) => $value !== null && $value !== '');
 
-    // 2. Filtros de Busca e Perfil Sensorial
-    if ($request->filled('search')) {
-        $query->where(function($q) use ($request) {
-            $q->where('origin', 'like', '%' . $request->search . '%')
-              ->orWhere('reference', 'like', '%' . $request->search . '%');
+    $availableLots = GreenCoffeeLot::without('attachments')->where('total_weight', '>', 0)->latest();
+    $query = clone $availableLots;
+
+    if (isset($stockFilters['search'])) {
+        $term = '%' . $stockFilters['search'] . '%';
+        $query->where(function ($query) use ($term) {
+            $query->where('origin', 'like', $term)->orWhere('reference', 'like', $term);
         });
     }
 
-    if ($request->filled('profile')) {
-        $query->where('sensory_profile_id', $request->profile);
+    foreach (['reference' => 'reference', 'supplier' => 'origin', 'process' => 'process'] as $filter => $column) {
+        if (isset($stockFilters[$filter])) {
+            $query->where($column, 'like', '%' . $stockFilters[$filter] . '%');
+        }
+    }
+    foreach (['profile' => 'sensory_profile_id', 'origin_type' => 'origin_type'] as $filter => $column) {
+        if (isset($stockFilters[$filter])) {
+            $query->where($column, $stockFilters[$filter]);
+        }
+    }
+    foreach (['weight' => 'total_weight', 'bags' => 'quantity_bags'] as $filter => $column) {
+        foreach (['min_' => '>=', 'max_' => '<='] as $prefix => $operator) {
+            if (isset($stockFilters[$prefix . $filter])) {
+                $query->where($column, $operator, $stockFilters[$prefix . $filter]);
+            }
+        }
+    }
+    if (isset($stockFilters['date_start'])) {
+        $query->where('created_at', '>=', OperationalTime::day($stockFilters['date_start'])->utc());
+    }
+    if (isset($stockFilters['date_end'])) {
+        $query->where('created_at', '<', OperationalTime::day($stockFilters['date_end'])->addDay()->utc());
+    }
+    if (($stockFilters['location_status'] ?? null) === 'unaddressed') {
+        $query->doesntHave('locations');
+    } elseif (isset($stockFilters['location_status'])) {
+        $query->has('locations');
+    }
+    if (isset($stockFilters['location_row']) || isset($stockFilters['location_position'])) {
+        $query->whereHas('locations', function ($query) use ($stockFilters) {
+            if (isset($stockFilters['location_row'])) {
+                $query->where('address_row', strtoupper($stockFilters['location_row']));
+            }
+            if (isset($stockFilters['location_position'])) {
+                $query->where('address_pos', $stockFilters['location_position']);
+            }
+        });
     }
 
-    $lotes = $query->orderBy('created_at', 'desc')->get();
-    $perfis = SensoryProfile::all(); 
+    $lotes = $query->get();
+    $operationalLots = $stockFilters ? $availableLots->get() : $lotes;
+    $perfis = SensoryProfile::orderBy('name')->get();
 
-    // 3. MAPEAMENTO DINÂMICO DO ARQUIVO SVG (NOVA LÓGICA)
-    // Busca o nome do arquivo definido no banco. Se estiver vazio, usa 'default'.
+    // Cada unidade pode escolher uma planta do armazém. Sem configuração, a view padrão é usada.
     $mapView = auth()->user()->mainCompany->map_view ?? 'default';
 
-    // 4. Processamento dos dados para preenchimento das cores no mapa
+    // As chaves de endereço correspondem aos pontos da planta do armazém.
     $mapData = [];
-    foreach ($lotes as $lote) {
+    foreach ($operationalLots as $lote) {
         foreach ($lote->locations as $loc) {
             $coord = strtoupper($loc->address_row . $loc->address_pos);
             $mapData[$coord][] = [
@@ -52,27 +114,13 @@ public function index(Request $request)
         }
     }
 
-    // 5. Histórico de subtrações (Torras recentes)
-    $lastSubtractions = RoastingBatch::with('demand.lot')
-        ->orderBy('created_at', 'desc')
-        ->take(3)
-        ->get()
-        ->map(function($batch) {
-            return [
-                'description' => "Torra: " . ($batch->demand->lot->reference ?? 'Lote N/A'),
-                'value' => number_format($batch->weight_in, 1, ',', '.') . "kg",
-                'type' => 'danger'
-            ];
-        });
-
-    // 6. Últimas Saídas Manuais para o Feed
-    $ultimasSaidas = \App\Models\StockMovement::with('lote')
+    $ultimasSaidas = \App\Models\StockMovement::with(['lote' => fn ($query) => $query->without('attachments')])
         ->where('type', 'out')
         ->latest()
         ->take(2)
         ->get();
 
-    // 7. Gestão de Sessão de Inventário - FILTRADO POR EMPRESA
+    // A tela cria a próxima sessão de inventário quando a unidade ainda não tem uma em andamento.
     $session = InventorySession::where('main_company_id', auth()->user()->main_company_id)
         ->whereIn('status', ['aberto', 'iniciado'])
         ->orderBy('created_at', 'desc')
@@ -80,14 +128,13 @@ public function index(Request $request)
 
     if (!$session) {
         $session = InventorySession::create([
-            'main_company_id' => auth()->user()->main_company_id, // Injeção obrigatória
+            'main_company_id' => auth()->user()->main_company_id,
             'status' => 'aberto',
             'user_id' => Auth::id(),
-            'inventory_date' => now()->setTimezone('America/Sao_Paulo')->toDateString()
+            'inventory_date' => \App\Support\OperationalTime::now()->toDateString()
         ]);
     }
 
-    // 8. Ajustes e Histórico de Inventários Finalizados
     $adjustments = DB::table('inventory_adjustments')
         ->where('inventory_session_id', $session->id)
         ->get()
@@ -99,12 +146,13 @@ public function index(Request $request)
         ->get()
         ->toArray(); 
 
-    // 9. Retorno da View com a variável mapView incluída
     return view('green-coffee.index', compact(
-        'lotes', 
+        'lotes',
+        'operationalLots',
+        'stockFilters',
+        'stockOriginTypes',
         'perfis', 
         'mapData', 
-        'lastSubtractions', 
         'session', 
         'adjustments', 
         'history', 
@@ -115,12 +163,11 @@ public function index(Request $request)
 
 public function startInventory(Request $request)
 {
-    // Localiza a sessão aberta da empresa atual
     $session = InventorySession::where('main_company_id', auth()->user()->main_company_id)
         ->where('status', 'aberto')
         ->first();
 
-    if (!$session) return response()->json(['error' => 'Sessão não encontrada.'], 422);
+    if (!$session) return response()->json(['error' => __('Sessão não encontrada.')], 422);
     
     try {
         DB::transaction(function () use ($session) {
@@ -129,13 +176,14 @@ public function startInventory(Request $request)
 
             foreach ($lotesComEstoque as $lote) {
                 if ($lote->locations->count() > 0) {
+                    // O peso esperado entra uma vez por lote, mesmo com vários endereços.
                     $primeiraLinha = true;
                     foreach ($lote->locations as $loc) {
                         $pesoNaLocalizacao = ($loc->quantity_bags * ($lote->unit_weight ?: 60)) + $loc->remainder_weight;
                         $expectativaSistema = $primeiraLinha ? $lote->total_weight : 0;
                         
                         DB::table('inventory_adjustments')->insert([
-                            'main_company_id'      => $mainCompanyId, // CORREÇÃO: Injeção manual para evitar erro 1364
+                            'main_company_id'      => $mainCompanyId,
                             'inventory_session_id' => $session->id,
                             'green_coffee_lot_id'  => $lote->id,
                             'new_address_row'      => strtoupper($loc->address_row),
@@ -153,7 +201,7 @@ public function startInventory(Request $request)
                     }
                 }
             }
-            $session->update(['status' => 'iniciado', 'inventory_date' => now()->setTimezone('America/Sao_Paulo')->toDateString()]);
+            $session->update(['status' => 'iniciado', 'inventory_date' => \App\Support\OperationalTime::now()->toDateString()]);
         });
         return response()->json(['success' => true]);
     } catch (\Exception $e) {
@@ -168,7 +216,7 @@ public function storeInventoryAdjustment(Request $request)
         ->where('status', 'iniciado')
         ->first();
 
-    if (!$session) return response()->json(['error' => 'Inicie o inventário.'], 403);
+    if (!$session) return response()->json(['error' => __('Inicie o inventário.')], 403);
 
     DB::transaction(function () use ($request, $session, $mainCompanyId) {
         DB::table('inventory_adjustments')
@@ -176,13 +224,14 @@ public function storeInventoryAdjustment(Request $request)
             ->where('green_coffee_lot_id', $request->lot_id)
             ->delete();
 
+        // A recontagem mantém o peso esperado apenas no primeiro endereço do lote.
         $primeiraLinha = true;
         foreach ($request->locations as $loc) {
             $fisicoLinha = (float)$loc['total_line'];
             $sistemaLinha = $primeiraLinha ? (float)$request->system_weight : 0;
 
             DB::table('inventory_adjustments')->insert([
-                'main_company_id'      => $mainCompanyId, // CORREÇÃO: Injeção manual para evitar erro 1364
+                'main_company_id'      => $mainCompanyId,
                 'inventory_session_id' => $session->id,
                 'green_coffee_lot_id'  => $request->lot_id,
                 'new_address_row'      => strtoupper($loc['row']),
@@ -209,12 +258,11 @@ public function registrarSaida(Request $request)
     return DB::transaction(function () use ($request) {
         $lote = GreenCoffeeLot::findOrFail($request->green_coffee_lot_id);
 
-        // 1. Desconta o peso do lote
+        // A baixa e o histórico de movimentações são gravados na mesma transação.
         $lote->decrement('total_weight', $request->weight);
 
-        // 2. CRIA O REGISTRO DE MOVIMENTAÇÃO
         $lote->movements()->create([
-            'main_company_id' => auth()->user()->main_company_id, // Garantindo o vínculo da empresa
+            'main_company_id' => auth()->user()->main_company_id,
             'user_id' => auth()->id(),
             'location_id' => $request->location_id,
             'type' => 'out',
@@ -223,7 +271,7 @@ public function registrarSaida(Request $request)
             'notes' => $request->notes,
         ]);
 
-        return redirect()->back()->with('success', 'Saída registrada no histórico!');
+        return redirect()->back()->with('success', __('Saída registrada no histórico!'));
     });
 }
 
@@ -233,7 +281,7 @@ public function finishInventory(Request $request)
         ->where('status', 'iniciado')
         ->first();
 
-    if (!$session) return response()->json(['error' => 'Sessão não encontrada.'], 422);
+    if (!$session) return response()->json(['error' => __('Sessão não encontrada.')], 422);
 
     $adjustments = DB::table('inventory_adjustments')->where('inventory_session_id', $session->id)->get();
 
@@ -260,6 +308,7 @@ public function finishInventory(Request $request)
                         ->update(['difference_kg' => $adj->physical_weight - $adj->system_weight]);
                 }
 
+                // Preserva o histórico ao substituir os endereços pela contagem física.
                 $locationIds = $lote->locations->pluck('id');
                 \App\Models\StockMovement::whereIn('location_id', $locationIds)->update(['location_id' => null]);
 
@@ -268,7 +317,7 @@ public function finishInventory(Request $request)
                 foreach ($adjs as $adj) {
                     if (!empty($adj->new_address_row) && !empty($adj->new_address_pos)) {
                         $lote->locations()->create([
-                            'main_company_id' => auth()->user()->main_company_id, // Injeção via Model
+                            'main_company_id' => auth()->user()->main_company_id,
                             'address_row' => strtoupper($adj->new_address_row),
                             'address_pos' => $adj->new_address_pos,
                             'quantity_bags' => floor($adj->physical_weight / $unitWeight),
@@ -309,13 +358,17 @@ public function getInventoryDetail($id)
         ->groupBy('green_coffee_lots.id', 'green_coffee_lots.reference')
         ->get();
 
-    return response()->json(['session' => $session, 'adjustments' => $adjustments]);
+    return response()->json([
+        'session' => $session,
+        'inventory_date_label' => \App\Support\OperationalTime::day($session->inventory_date)->format(__('d/m/Y')),
+        'adjustments' => $adjustments,
+    ]);
 }
 
 public function store(Request $request) { 
     $request->validate(['reference' => 'required', 'origin' => 'required', 'sensory_profile_id' => 'required', 'unit_weight' => 'required', 'locations' => 'required', 'quantity_bags' => 'required', 'total_weight' => 'required']); 
     $lote = new GreenCoffeeLot(); 
-    $lote->main_company_id = auth()->user()->main_company_id; // Injeção obrigatória
+    $lote->main_company_id = auth()->user()->main_company_id;
     $lote->user_id = Auth::id(); 
     $lote->reference = $request->reference; 
     $lote->origin = $request->origin; 
@@ -337,61 +390,159 @@ public function store(Request $request) {
             ]); 
         } 
     } 
-    return redirect()->route('estoque.index')->with('success', 'Lote registrado!'); 
+    return redirect()->route('estoque.index')->with('success', __('Lote registrado!'));
 }
 
 public function destroy($id)
 {
-    $lote = GreenCoffeeLot::where('main_company_id', auth()->user()->main_company_id)
-        ->with(['attachments', 'locations', 'roastDemands.batches'])
-        ->findOrFail($id);
     try {
-        DB::transaction(function () use ($lote, $id) {
+        $attachments = DB::transaction(function () use ($id) {
+            $lote = GreenCoffeeLot::where('main_company_id', auth()->user()->main_company_id)
+                ->with('roastDemands.batches')
+                ->lockForUpdate()
+                ->findOrFail($id);
             DB::table('inventory_adjustments')->where('green_coffee_lot_id', $id)->delete();
             $lote->locations()->delete();
             foreach ($lote->roastDemands as $demand) {
                 $demand->batches()->delete();
                 $demand->delete();
             }
-            foreach ($lote->attachments as $at) {
-                if (Storage::disk('public')->exists($at->file_path)) {
-                    Storage::disk('public')->delete($at->file_path);
-                }
-            }
             $lote->attachments()->delete();
             $lote->delete();
+
+            return $lote->attachments;
         });
-        return redirect()->route('estoque.index')->with('success', 'Lote e todas as demandas vinculadas foram excluídos!');
+        foreach ($attachments as $attachment) {
+            $attachment->disk()->delete($attachment->file_path);
+        }
+        return redirect()->route('estoque.index')->with('success', __('Lote e todas as demandas vinculadas foram excluídos!'));
+    } catch (ModelNotFoundException $e) {
+        throw $e;
     } catch (\Exception $e) {
-        return redirect()->back()->with('error', 'Erro ao excluir o lote: ' . $e->getMessage());
+        return redirect()->back()->with('error', __('Erro ao excluir o lote:') . ' ' . $e->getMessage());
     }
 }
 
-public function storeAttachment(Request $request, $id) { 
-    $request->validate(['file' => 'required|file|max:2048']); 
-    $lote = GreenCoffeeLot::where('main_company_id', auth()->user()->main_company_id)->findOrFail($id); 
-    if ($request->hasFile('file')) { 
-        $path = $request->file('file')->store('attachments', 'public'); 
-        $lote->attachments()->create([
-            'main_company_id' => auth()->user()->main_company_id, //
-            'file_name' => $request->file('file')->getClientOriginalName(), 
-            'file_path' => $path
-        ]); 
-    } 
-    return back()->with('success', 'Anexo salvo!'); 
+public function show(Request $request, $id)
+{
+    $this->authorizeStockAttachments($request);
+    $lote = GreenCoffeeLot::where('main_company_id', $request->user()->main_company_id)
+        ->with(['movements' => fn ($query) => $query
+            ->where('type', 'out')
+            ->where('created_at', '>=', now()->subDays(7))
+            ->with('location')
+            ->latest()])
+        ->findOrFail($id);
+
+    return response()->view('green-coffee.partials.modal_info_lote', compact('lote'))
+        ->header('Cache-Control', 'private, no-store');
 }
 
-public function destroyAttachment($id) { 
-    $attachment = LotAttachment::findOrFail($id); 
-    if (Storage::disk('public')->exists($attachment->file_path)) Storage::disk('public')->delete($attachment->file_path); 
-    $attachment->delete(); 
-    return redirect()->back()->with('success', 'Anexo removido!'); 
+public function attachments(Request $request, $id)
+{
+    $this->authorizeStockAttachments($request);
+    $lote = GreenCoffeeLot::where('main_company_id', $request->user()->main_company_id)
+        ->without(['sensoryProfile', 'locations'])
+        ->findOrFail($id);
+
+    return response()->view('green-coffee.partials.modal_anexos_lote', compact('lote'))
+        ->header('Cache-Control', 'private, no-store');
+}
+
+public function storeAttachment(Request $request, $id)
+{
+    $this->authorizeStockAttachments($request, true);
+    $request->merge(['files' => Arr::wrap($request->file('files', $request->file('file')))]);
+    $validated = $request->validate([
+        'files' => ['required', 'array', 'max:10'],
+        'files.*' => ['required', 'file', 'max:2048'],
+    ], [], [
+        'files' => __('arquivos'),
+        'files.*' => __('arquivo'),
+    ]);
+
+    $paths = [];
+    try {
+        DB::transaction(function () use ($request, $id, $validated, &$paths) {
+            $lote = GreenCoffeeLot::where('main_company_id', $request->user()->main_company_id)
+                ->without(['attachments', 'sensoryProfile', 'locations'])
+                ->lockForUpdate()
+                ->findOrFail($id);
+
+            foreach ($validated['files'] as $file) {
+                $path = $file->store(LotAttachment::DIRECTORY, 'local');
+                if ($path === false) {
+                    throw new \RuntimeException('Failed to store a green coffee lot attachment.');
+                }
+
+                $paths[] = $path;
+                $lote->attachments()->create([
+                    'main_company_id' => $lote->main_company_id,
+                    'file_name' => mb_substr($file->getClientOriginalName(), 0, 255),
+                    'file_path' => $path,
+                ]);
+            }
+        });
+    } catch (\Throwable $exception) {
+        Storage::disk('local')->delete($paths);
+        throw $exception;
+    } 
+
+    if ($request->expectsJson()) {
+        return response()->noContent();
+    }
+
+    return back()->with('success', __('Anexo salvo!'));
+}
+
+public function showAttachment(Request $request, $id)
+{
+    $this->authorizeStockAttachments($request);
+    $attachment = $this->findAttachment($request, $id);
+    $disk = $attachment->disk();
+    abort_unless($disk->exists($attachment->file_path), 404);
+
+    $mimeType = $request->boolean('download') ? null : $attachment->previewMimeType();
+    $fileName = preg_replace('~[/\\\\\x00-\x1F\x7F]+~', '_', $attachment->file_name);
+
+    return response()->file($disk->path($attachment->file_path), [
+        'Content-Type' => $mimeType ?? 'application/octet-stream',
+        'X-Content-Type-Options' => 'nosniff',
+        'Cache-Control' => 'private, no-store',
+    ])->setPrivate()->setContentDisposition($mimeType ? 'inline' : 'attachment', $fileName);
+}
+
+public function destroyAttachment(Request $request, $id)
+{
+    $this->authorizeStockAttachments($request, true);
+    $attachment = $this->findAttachment($request, $id);
+    $attachment->delete();
+    $attachment->disk()->delete($attachment->file_path);
+
+    if ($request->expectsJson()) {
+        return response()->noContent();
+    }
+
+    return redirect()->back()->with('success', __('Anexo removido!'));
+}
+
+private function findAttachment(Request $request, $id): LotAttachment
+{
+    return LotAttachment::where('main_company_id', $request->user()->main_company_id)->findOrFail($id);
+}
+
+private function authorizeStockAttachments(Request $request, bool $write = false): void
+{
+    $user = $request->user();
+    abort_unless($user->mainCompany?->mod_stock && (
+        $user->hasPermission('green_coffee_full') || (!$write && $user->hasPermission('green_coffee_view'))
+    ), 403);
 }
 
 public function capture($id) { 
     $lote = GreenCoffeeLot::where('main_company_id', auth()->user()->main_company_id)->findOrFail($id); 
     session(['captured_lot' => $lote->id, 'captured_lot_name' => $lote->reference]); 
-    return redirect()->back()->with('success', 'Lote capturado!'); 
+    return redirect()->back()->with('success', __('Lote capturado!'));
 }
 
 public function clearCapture() { 
@@ -399,5 +550,4 @@ public function clearCapture() {
     return redirect()->back()->with('info', 'Lote solto.'); 
 }
 
-public function show($id) { return back(); }
 }

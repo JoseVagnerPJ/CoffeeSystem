@@ -28,7 +28,6 @@ class CompanyManagerController extends Controller
      */
     public function store(Request $request)
     {
-        // 1. Limpeza e Validação do CNPJ
         $cnpjLimpo = preg_replace('/\D/', '', $request->cnpj);
         $request->merge(['cnpj' => $cnpjLimpo]);
 
@@ -37,10 +36,9 @@ class CompanyManagerController extends Controller
             'cnpj' => 'required|unique:main_companies,cnpj',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
         ], [
-            'cnpj.unique' => 'Este CNPJ já está cadastrado.'
+            'cnpj.unique' => __('Este CNPJ já está cadastrado.')
         ]);
 
-        // 2. Criar a Empresa
         $company = new MainCompany();
         $company->name = $request->name;
         $company->cnpj = $cnpjLimpo;
@@ -50,15 +48,11 @@ class CompanyManagerController extends Controller
             $company->logo = $request->file('logo')->store('logos', 'public');
         }
 
-        // Define módulos iniciais da empresa
         $company->mod_lab = $request->has('module_lab');
         $company->mod_stock = $request->has('module_stock');
         $company->mod_roast = $request->has('module_roast');
-        $company->mod_prod = $request->has('module_production');
-        $company->mod_logistics = $request->has('module_logistics'); // <--- ADICIONADO
         $company->save();
 
-        // 3. Criar o Perfil "Desenvolvedor" para esta Empresa
         $profile = \App\Models\Profile::firstOrCreate(
             ['main_company_id' => $company->id, 'name' => 'Desenvolvedor'],
             [
@@ -68,14 +62,11 @@ class CompanyManagerController extends Controller
                     'lab_full' => true,
                     'green_coffee_full' => true,
                     'roast_full' => true,
-                    'production_full' => true,
-                    'logistics_full' => true, // <--- ADICIONADO
                     'settings_edit' => true
                 ]
             ]
         );
 
-        // 4. Criar o Usuário Master
         \App\Models\User::firstOrCreate(
             ['username' => 'zevagner', 'main_company_id' => $company->id],
             [
@@ -86,7 +77,7 @@ class CompanyManagerController extends Controller
             ]
         );
 
-        return back()->with('success', "Empresa, Perfil Master e Usuário configurados com sucesso!");
+        return back()->with('success', __('Empresa, Perfil Master e Usuário configurados com sucesso!'));
     }
 
     /**
@@ -103,19 +94,17 @@ class CompanyManagerController extends Controller
             if ($company->mod_lab) $modulesActive[] = 'lab';
             if ($company->mod_stock) $modulesActive[] = 'stock';
             if ($company->mod_roast) $modulesActive[] = 'roast';
-            if ($company->mod_prod) $modulesActive[] = 'production';
-            if ($company->mod_logistics) $modulesActive[] = 'logistics'; // <--- ADICIONADO
 
             return response()->json([
                 'id' => $company->id,
                 'name' => $company->name,
                 'cnpj' => preg_replace("/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/", "$1.$2.$3/$4-$5", $company->cnpj),
                 'logo' => $company->logo,
-                'created_at' => $company->created_at->addHours(3)->format('d/m/Y H:i:s'),
+                'created_at' => \App\Support\OperationalTime::local($company->created_at)->format(__('d/m/Y H:i:s')),
                 'modules_active' => $modulesActive,
                 'payments' => $company->payments->map(function($p) {
                     return [
-                        'date' => \Carbon\Carbon::parse($p->payment_date)->addHours(3)->format('d/m/Y H:i:s'),
+                        'date' => \Carbon\Carbon::parse($p->payment_date)->format(__('d/m/Y')),
                         'amount' => number_format($p->amount, 2, ',', '.')
                     ];
                 })
@@ -139,12 +128,9 @@ class CompanyManagerController extends Controller
 
         $company->name = $request->name;
         
-        // Módulos
         $company->mod_lab = $request->has('module_lab');
         $company->mod_stock = $request->has('module_stock');
         $company->mod_roast = $request->has('module_roast');
-        $company->mod_prod = $request->has('module_production');
-        $company->mod_logistics = $request->has('module_logistics'); // <--- ADICIONADO
 
         if ($request->hasFile('logo')) {
             if ($company->logo) {
@@ -155,7 +141,7 @@ class CompanyManagerController extends Controller
 
         $company->save();
 
-        return back()->with('success', "Empresa {$company->name} atualizada!");
+        return back()->with('success', __('Empresa :name atualizada!', ['name' => $company->name]));
     }
 
     /**
@@ -179,7 +165,7 @@ class CompanyManagerController extends Controller
             ->first();
 
         if ($duplicate) {
-            return back()->with('error', 'Este pagamento já foi registrado.');
+            return back()->with('error', __('Este pagamento já foi registrado.'));
         }
 
         CompanyPayment::create([
@@ -193,7 +179,7 @@ class CompanyManagerController extends Controller
         $company->last_payment_date = $request->payment_date;
         $company->save();
 
-        return back()->with('success', "Pagamento de R$ " . number_format($request->amount, 2, ',', '.') . " registrado!");
+        return back()->with('success', __('Pagamento de R$ :amount registrado!', ['amount' => \App\Support\LocalizedNumber::format($request->amount, 2)]));
     }
 
     /**
@@ -211,11 +197,11 @@ class CompanyManagerController extends Controller
             request()->session()->regenerateToken();
 
             return redirect()->route('identify')->withErrors([
-                'cnpj' => 'O acesso desta unidade foi suspenso. Procure a administração.'
+                'cnpj' => __('O acesso desta unidade foi suspenso. Procure a administração.')
             ]);
         }
 
-        $status = $company->is_active ? 'ativada' : 'desativada';
-        return back()->with('success', "A empresa {$company->name} foi {$status} com sucesso!");
+        $status = $company->is_active ? 'A empresa :name foi ativada com sucesso!' : 'A empresa :name foi desativada com sucesso!';
+        return back()->with('success', __($status, ['name' => $company->name]));
     }
 }

@@ -18,8 +18,6 @@ Schema::create('users', function (Blueprint $table) {
     $table->foreignId('profile_id')->nullable()->constrained('profiles')->onDelete('set null');
     $table->string('name');
     
-    // REMOVA: $table->string('username')->unique();
-    // USE ESTA LINHA:
     $table->string('username'); 
 
     $table->string('password');
@@ -28,7 +26,7 @@ Schema::create('users', function (Blueprint $table) {
     $table->rememberToken();
     $table->timestamps();
 
-    // ADICIONE ESTA CHAVE COMPOSTA:
+    // O nome de usuário deve ser único dentro da unidade.
     $table->unique(['username', 'main_company_id']); 
 });
     }

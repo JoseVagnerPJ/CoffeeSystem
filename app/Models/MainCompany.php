@@ -19,8 +19,6 @@ class MainCompany extends Model
         'mod_lab', 
         'mod_stock', 
         'mod_roast', 
-        'mod_prod', 
-        'mod_logistics', 
         'last_payment_date'
     ];
 
@@ -32,8 +30,6 @@ class MainCompany extends Model
         'mod_lab'       => 'boolean',
         'mod_stock'     => 'boolean',
         'mod_roast'     => 'boolean',
-        'mod_prod'      => 'boolean',
-        'mod_logistics' => 'boolean',
         'last_payment_date' => 'date',
     ];
 

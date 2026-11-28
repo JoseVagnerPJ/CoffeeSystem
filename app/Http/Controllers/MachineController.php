@@ -13,8 +13,7 @@ class MachineController extends Controller
      */
     public function index()
     {
-        // Carregamos as máquinas ativas ordenadas por nome
-        // O "with" traz as manutenções ordenadas pela data mais recente (Timeline)
+        // A linha do tempo exibe as manutenções mais recentes primeiro.
         $machines = Machine::with(['maintenances' => function ($query) {
             $query->orderBy('maintenance_date', 'desc');
         }])
@@ -22,7 +21,6 @@ class MachineController extends Controller
         ->orderBy('name')
         ->get();
 
-        // CAMINHO ATUALIZADO PARA A NOVA ESTRUTURA DE PASTAS
         return view('registries.machines.index', compact('machines'));
     }
 
@@ -49,11 +47,11 @@ class MachineController extends Controller
             'max_capacity'       => $request->max_capacity,
             'min_capacity'       => $request->min_capacity,
             'cleaning_threshold' => $request->cleaning_threshold,
-            'current_roasts'     => 0, // Inicia zerada
+            'current_roasts'     => 0,
             'is_active'          => true,
         ]);
 
-        return redirect()->back()->with('success', 'Máquina cadastrada com sucesso!');
+        return redirect()->back()->with('success', __('Máquina cadastrada com sucesso!'));
     }
 
     /**
@@ -65,7 +63,7 @@ class MachineController extends Controller
         $machine = Machine::findOrFail($id);
         $machine->update(['is_active' => false]);
 
-        return redirect()->back()->with('success', 'Máquina inativada do sistema.');
+        return redirect()->back()->with('success', __('Máquina inativada do sistema.'));
     }
 
     /**
@@ -87,6 +85,6 @@ class MachineController extends Controller
             'next_maintenance_date'  => $request->next_maintenance_date,
         ]);
 
-        return redirect()->back()->with('success', 'Manutenção técnica registrada no histórico!');
+        return redirect()->back()->with('success', __('Manutenção técnica registrada no histórico!'));
     }
 }

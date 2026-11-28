@@ -2,12 +2,12 @@
 <div class="row">
     <div class="col-lg-8">
         <div class="d-flex justify-content-between align-items-center mb-3">
-            <h6 class="fw-bold mb-0 text-muted text-uppercase" style="font-size: 0.75rem; letter-spacing: 1px;">Dados Cadastrais</h6>
+            <h6 class="fw-bold mb-0 text-muted text-uppercase" style="font-size: 0.75rem; letter-spacing: 1px;">{{ __('Dados Cadastrais') }}</h6>
             
             {{-- BLOQUEIO: Somente quem tem settings_edit pode ver o botão de destravar --}}
             @if(auth()->user()->hasPermission('settings_edit'))
                 <button type="button" id="btn-unlock-company" class="btn btn-sm btn-outline-warning border-0 fw-bold">
-                    <i class="bi bi-pencil-square me-1"></i> Alterar Informações
+                    <i class="bi bi-pencil-square me-1"></i> {{ __('Alterar Informações') }}
                 </button>
             @endif
         </div>
@@ -18,31 +18,29 @@
             
             <div class="row g-4">
                 <div class="col-md-12">
-                    <label class="info-label">Nome da Unidade / Razão Social</label>
-                    {{-- Removida a classe company-input para não ser destravado pelo JS --}}
+                    <label class="info-label">{{ __('Nome da Unidade / Razão Social') }}</label>
                     <input type="text" name="name" id="input-company-name" class="form-control border-0 bg-light p-3" 
                            value="{{ $company->name }}" required disabled style="border-radius: 10px; cursor: not-allowed;">
-                    <small class="text-muted" style="font-size: 0.65rem;">* Campo gerenciado pelo Administrador Master</small>
+                    <small class="text-muted" style="font-size: 0.65rem;">{{ __('* Campo gerenciado pelo Administrador Master') }}</small>
                 </div>
 
                 <div class="col-md-6">
                     <label class="info-label">CNPJ</label>
-                    {{-- Removida a classe company-input para não ser destravado pelo JS --}}
                     <input type="text" name="cnpj" id="cnpj_edit" class="form-control border-0 bg-light p-3" 
                            value="{{ $company->cnpj }}" required disabled style="border-radius: 10px; cursor: not-allowed;">
                 </div>
 
                 <div class="col-md-6">
-                    <label class="info-label">ID do Terminal (Sistema)</label>
+                    <label class="info-label">{{ __('ID do Terminal (Sistema)') }}</label>
                     <input type="text" class="form-control border-0 bg-white p-3 fw-bold text-muted" 
                            value="#{{ str_pad($company->id, 4, '0', STR_PAD_LEFT) }}" readonly style="cursor: not-allowed;">
                 </div>
 
                 {{-- O botão de salvar só aparecerá se o usuário destravar o form (que permite trocar a logo) --}}
                 <div class="col-12 mt-4 text-end d-none" id="save-company-container">
-                    <button type="button" id="btn-cancel-edit" class="btn btn-light px-4 py-2 me-2 fw-bold" style="border-radius: 10px;">Cancelar</button>
+                    <button type="button" id="btn-cancel-edit" class="btn btn-light px-4 py-2 me-2 fw-bold" style="border-radius: 10px;">{{ __('Cancelar') }}</button>
                     <button type="submit" class="btn btn-dark px-5 py-2 fw-bold" style="border-radius: 10px; background-color: var(--coffee-brown);">
-                        <i class="bi bi-check2-all me-2"></i>Salvar Alterações
+                        <i class="bi bi-check2-all me-2"></i>{{ __('Salvar Alterações') }}
                     </button>
                 </div>
             </div>
@@ -51,10 +49,10 @@
     {{-- Lado Direito: Logo --}}
     <div class="col-lg-4 border-start ps-lg-5 mt-4 mt-lg-0">
         <div class="text-center">
-            <label class="info-label mb-3">Logo da Unidade</label>
+            <label class="info-label mb-3">{{ __('Logo da Unidade') }}</label>
             
             <div class="bg-white rounded-3 d-flex align-items-center justify-content-center mx-auto mb-3 position-relative shadow-sm" 
-                 style="width: 150px; height: 150px; border: 2px dashed #ddd; overflow: hidden;">
+                 style="width: 150px; height: 150px; border: 2px dashed var(--q-border, #ddd); overflow: hidden;">
                 
                 <div id="logo-preview-container" class="w-100 h-100 d-flex align-items-center justify-content-center">
                     @if($company->logo)
@@ -75,7 +73,7 @@
             </div>
             
             @if(auth()->user()->hasPermission('settings_edit'))
-                <p class="small text-muted d-none" id="logo-hint">Toque na câmera para alterar</p>
+                <p class="small text-muted d-none" id="logo-hint">{{ __('Toque na câmera para alterar') }}</p>
             @endif
         </div>
     </div>
@@ -83,7 +81,7 @@
 </div>
 
 <script>
-    // 1. Lógica para destravar a edição (Somente Logo, campos de texto permanecem bloqueados)
+    // A edição pela unidade se limita ao logotipo.
     const btnUnlock = document.getElementById('btn-unlock-company');
     if(btnUnlock) {
         btnUnlock.addEventListener('click', function() {
@@ -105,7 +103,6 @@
         });
     }
 
-    // 2. LÓGICA DE PREVIEW DA LOGO
     const logoInput = document.getElementById('logo_input');
     if(logoInput) {
         logoInput.addEventListener('change', function(event) {
@@ -128,7 +125,6 @@
         });
     }
 
-    // 3. Botão Cancelar
     const btnCancel = document.getElementById('btn-cancel-edit');
     if(btnCancel) {
         btnCancel.addEventListener('click', function() { 
@@ -136,7 +132,6 @@
         });
     }
 
-    // 4. Máscara de CNPJ (Somente Visualização)
     const cnpjInput = document.getElementById('cnpj_edit');
     if(cnpjInput) {
         let val = cnpjInput.value.replace(/\D/g, '');

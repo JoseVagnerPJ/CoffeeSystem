@@ -16,18 +16,16 @@ trait BelongsToCompany
 
             $companyId = null;
 
-            // 1. Verifica se existe sessão (Contexto Web)
-            // O request()->hasSession() evita o erro 500 na API
+            // A sessão web define a unidade antes da autenticação.
             if (request()->hasSession() && session()->has('login_company_id')) {
                 $companyId = session('login_company_id');
             } 
             
-            // 2. Verifica se há usuário autenticado (Contexto API/Sanctum ou Web logado)
+            // Na API, a unidade vem do usuário autenticado pelo token.
             elseif (auth()->check()) {
                 $companyId = auth()->user()->main_company_id;
             }
 
-            // 3. Aplica o filtro apenas se encontrar um ID
             if ($companyId) {
                 $tableName = $builder->getModel()->getTable();
                 $builder->where($tableName . '.main_company_id', $companyId);

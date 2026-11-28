@@ -25,11 +25,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        /**
-         * Lógica Global de Autorização
-         * O Gate::before é executado antes de qualquer outra verificação.
-         * Ele consulta o método hasPermission($ability) que você definiu no Model User.
-         */
+        // Permissões concedidas pelo perfil são avaliadas antes das regras específicas do Gate.
         Gate::before(function (User $user, $ability) {
             if ($user->hasPermission($ability)) {
                 return true;

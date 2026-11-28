@@ -18,10 +18,10 @@ public function up()
         // Relacionamento obrigatório com a empresa principal
         $table->foreignId('main_company_id')->constrained('main_companies')->onDelete('cascade');
         
-        $table->string('name'); // Removido o ->unique() global
+        $table->string('name');
         $table->timestamps();
 
-        // Define que o NOME é único apenas DENTRO da mesma empresa
+        // Empresas diferentes podem cadastrar o mesmo descritor sensorial.
         $table->unique(['name', 'main_company_id']); 
     });
 }

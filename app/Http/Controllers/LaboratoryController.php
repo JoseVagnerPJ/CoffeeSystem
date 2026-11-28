@@ -13,15 +13,29 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
-use Carbon\Carbon;
+use App\Support\OperationalTime;
 
 class LaboratoryController extends Controller
 {
     public function index(Request $request)
     {
         $companyId = Auth::user()->main_company_id;
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:255',
+            'title' => 'nullable|string|max:255',
+            'cup_nickname' => 'nullable|string|max:255',
+            'status' => 'nullable|in:aberto,finalizado',
+            'cupping_profile_id' => 'nullable|integer',
+            'start_date' => 'nullable|date_format:Y-m-d',
+            'end_date' => 'nullable|date_format:Y-m-d',
+            'min_participants' => 'nullable|integer|min:0',
+            'min_score' => 'nullable|numeric|between:0,100',
+            'max_score' => 'nullable|numeric|between:0,100',
+        ]);
+        $labSearch = $filters['search'] ?? '';
+        unset($filters['search']);
+        $labFilters = array_filter($filters, static fn ($value) => $value !== null && $value !== '');
 
-        // 1. Inicia a Query básica das sessões
         $query = CuppingSession::query()
             ->with(['items.sample', 'items.evaluations', 'profile'])
             ->withCount([
@@ -32,7 +46,6 @@ class LaboratoryController extends Controller
                 }
             ]);
 
-        // --- APLICAÇÃO DE FILTROS ---
         if ($request->filled('title')) {
             $query->where('title', 'LIKE', "%{$request->title}%");
         }
@@ -40,10 +53,10 @@ class LaboratoryController extends Controller
             $query->where('status', $request->status);
         }
         if ($request->filled('start_date')) {
-            $query->whereDate('created_at', '>=', $request->start_date);
+            $query->whereRaw('COALESCE(started_at, created_at) >= ?', [OperationalTime::day($request->start_date)->utc()]);
         }
         if ($request->filled('end_date')) {
-            $query->whereDate('created_at', '<=', $request->end_date);
+            $query->whereRaw('COALESCE(started_at, created_at) < ?', [OperationalTime::day($request->end_date)->addDay()->utc()]);
         }
         if ($request->filled('cupping_profile_id')) {
             $query->where('cupping_profile_id', $request->cupping_profile_id);
@@ -54,7 +67,7 @@ class LaboratoryController extends Controller
             });
         }
 
-        // --- LÓGICA DE PERFIS (Mais utilizado como padrão) ---
+        // O formulário sugere o perfil mais usado nas mesas da unidade.
         $profiles = CuppingProfile::where('main_company_id', $companyId)
             ->withCount(['sessions' => function($q) use ($companyId) {
                 $q->where('main_company_id', $companyId);
@@ -64,50 +77,52 @@ class LaboratoryController extends Controller
 
         $defaultProfileId = $profiles->first()?->id;
 
-        // 2. Executa a busca das sessões
         $sessions = $query->latest()->get();
+        if (isset($labFilters['min_participants'])) {
+            $sessions = $sessions->filter(function ($session) use ($labFilters) {
+                $participants = $session->status === 'aberto' ? $session->users_count : $session->participants_count;
+
+                return $participants >= $labFilters['min_participants'];
+            });
+        }
+        if (isset($labFilters['min_score']) || isset($labFilters['max_score'])) {
+            $sessions = $sessions->filter(function ($session) use ($labFilters) {
+                $score = $session->items->flatMap(fn ($item) => $item->evaluations)->avg('final_score');
+
+                return $score !== null
+                    && $score >= ($labFilters['min_score'] ?? 0)
+                    && $score <= ($labFilters['max_score'] ?? 100);
+            });
+        }
         
-        // 3. KPIs Dinâmicos
         $totalSessions = $sessions->count();
-        $totalCups = CuppingItem::whereIn('cupping_session_id', $sessions->pluck('id'))->count();
+        $totalCups = $sessions->sum('items_count');
         
         $maxScore = Cup::where('main_company_id', $companyId)
             ->max('final_score') ?? 0;
 
-        // 4. Lógica do Gráfico (AJUSTADO: Removido offset de fuso horário manual)
         $filter = $request->get('chart_filter', 'M'); 
-        $now = now(); // Usa o tempo padrão do sistema/config
+        $now = OperationalTime::now();
+        $hourly = $filter === 'D';
+        $points = $hourly ? 24 : ($filter === 'S' ? 7 : 30);
+        $anchor = $hourly ? $now->startOfHour()->utc() : $now->startOfDay();
         $stats = [];
-        
-        if ($filter == 'D') {
-            for ($i = 23; $i >= 0; $i--) {
-                $time = $now->copy()->subHours($i);
-                $hourStr = $time->format('Y-m-d H');
-                $stats[] = [
-                    'label' => $time->format('H:00'),
-                    'sessions_count' => CuppingSession::whereRaw("DATE_FORMAT(created_at, '%Y-%m-%d %H') = ?", [$hourStr])->count(),
-                    'cups_count' => CuppingItem::whereHas('session', function($q) use ($hourStr) { 
-                        $q->whereRaw("DATE_FORMAT(created_at, '%Y-%m-%d %H') = ?", [$hourStr]); 
-                    })->count()
-                ];
-            }
-        } else {
-            $days = ($filter == 'S') ? 7 : 30;
-            for ($i = ($days - 1); $i >= 0; $i--) {
-                $date = $now->copy()->subDays($i);
-                $stats[] = [
-                    'label' => $date->format('d/m'),
-                    'sessions_count' => CuppingSession::whereDate('created_at', $date->toDateString())->count(),
-                    'cups_count' => CuppingItem::whereHas('session', function($q) use ($date) { 
-                        $q->whereDate('created_at', $date->toDateString()); 
-                    })->count()
-                ];
-            }
+        for ($i = $points - 1; $i >= 0; $i--) {
+            $start = $hourly ? $anchor->subHours($i) : $anchor->subDays($i);
+            $end = $hourly ? $start->addHour() : $start->addDay();
+            $sessionsInPeriod = CuppingSession::select('id')->where('created_at', '>=', $start->utc())
+                ->where('created_at', '<', $end->utc());
+            $counts = $sessionsInPeriod->withCount('items')->get();
+            $stats[] = [
+                'label' => OperationalTime::local($start)->format($hourly ? 'H:00' : __('d/m')),
+                'sessions_count' => $counts->count(),
+                'cups_count' => $counts->sum('items_count'),
+            ];
         }
 
         return view('laboratory.index', compact(
             'sessions', 'totalSessions', 'totalCups', 
-            'maxScore', 'stats', 'filter', 'profiles', 'defaultProfileId'
+            'maxScore', 'stats', 'filter', 'profiles', 'defaultProfileId', 'labFilters', 'labSearch'
         ));
     }
 
@@ -137,7 +152,7 @@ class LaboratoryController extends Controller
                 'screen' => $s->screen,
                 'altitude' => $s->altitude,
                 'crop' => $s->crop,
-                'origin_name' => $s->origin ? $s->origin->name : 'Não informado'
+                'origin_name' => $s->origin ? $s->origin->name : __('Não informado')
             ];
         });
 
@@ -160,7 +175,7 @@ class LaboratoryController extends Controller
                     'main_company_id'    => $companyId,
                     'cupping_profile_id' => $request->cupping_profile_id,
                     'title'              => $request->title,
-                    'session_date'       => now(), 
+                    'session_date'       => OperationalTime::now()->toDateString(),
                     'created_by'         => Auth::id(), 
                     'status'             => 'aberto',
                     'is_blind'           => $request->has('is_blind'),
@@ -191,9 +206,9 @@ class LaboratoryController extends Controller
                 }
             });
 
-            return redirect()->route('laboratorio')->with('success', 'Mesa iniciada com sucesso!');
+            return redirect()->route('laboratorio')->with('success', __('Mesa iniciada com sucesso!'));
         } catch (\Exception $e) {
-            return back()->with('error', 'Erro ao criar mesa: ' . $e->getMessage())->withInput();
+            return back()->with('error', __('Erro ao criar mesa:') . ' ' . $e->getMessage())->withInput();
         }
     }
 
@@ -207,7 +222,7 @@ class LaboratoryController extends Controller
             }
             $session->delete();
         });
-        return back()->with('success', 'Mesa removida com sucesso.');
+        return back()->with('success', __('Mesa removida com sucesso.'));
     }
 
     public function getTechInfo($index) 
@@ -235,23 +250,22 @@ class LaboratoryController extends Controller
 public function generatePdf(Request $request, $id)
 {
     $target = $request->query('target');
-    if (!$target) return abort(400, "Provador não selecionado.");
+    if (!$target) return abort(400, __('Provador não selecionado.'));
 
     $parts = explode('_', $target);
     $type = $parts[0]; 
     $evaluatorId = $parts[1];
 
-    // 1. Busca a sessão com perfil e itens
-    $mesa = \App\Models\CuppingSession::with(['profile', 'items.sample'])->findOrFail($id);
+    $mesa = CuppingSession::where('main_company_id', $request->user()->main_company_id)
+        ->with(['profile', 'mainCompany'])->findOrFail($id);
     $profile = $mesa->profile;
     
-    // 2. Identifica o provador e busca as notas (Cups)
     if ($type === 'user') {
-        $evaluator = \App\Models\User::findOrFail($evaluatorId);
+        $evaluator = User::where('main_company_id', $mesa->main_company_id)->findOrFail($evaluatorId);
         $query = \App\Models\Cup::where('user_id', $evaluatorId);
     } else {
-        $evaluator = \App\Models\CuppingVisitor::findOrFail($evaluatorId);
-        $query = \App\Models\Cup::where('cupping_visitor_id', $evaluatorId);
+        $evaluator = $mesa->visitors()->findOrFail($evaluatorId);
+        $query = Cup::whereNull('user_id')->where('visitor_cpf', $evaluator->cpf);
     }
 
     $evaluations = $query->whereHas('item', function($q) use ($id) {
@@ -260,33 +274,19 @@ public function generatePdf(Request $request, $id)
         ->with(['item.sample', 'tags'])
         ->get();
 
-    // 3. Lógica "Desmarcado = 10" [cite: 18-24]
-    $map = [
-        'eval_fragrance' => 'fragrance_aroma',
-        'eval_flavor'    => 'flavor',
-        'eval_aftertaste'=> 'aftertaste',
-        'eval_acidity'   => 'acidity',
-        'eval_body'      => 'body',
-        'eval_balance'   => 'balance',
-        'eval_uniformity'=> 'uniformity',
-        'eval_clean_cup' => 'clean_cup',
-        'eval_sweetness' => 'sweetness',
-        'eval_overall'   => 'overall',
-    ];
-
+    // A ficha atribui nota 10 aos atributos desativados no perfil da mesa.
     foreach ($evaluations as $cup) {
-        foreach ($map as $profileKey => $cupKey) {
+        foreach (CuppingProfile::SCORE_FIELDS as $profileKey => $cupKey) {
             if (isset($profile->$profileKey) && !$profile->$profileKey) {
-                $cup->$cupKey = 10.0; // Atributo desmarcado no perfil ganha nota máxima [cite: 18]
+                $cup->$cupKey = 10.0;
             }
         }
     }
 
-    // 4. Gera o PDF passando a variável 'evaluations' (sem o 'ByRound' para evitar o erro)
     $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.sca_form', [
         'mesa' => $mesa,
         'user' => $evaluator,
-        'evaluations' => $evaluations, // NOME CORRIGIDO AQUI
+        'evaluations' => $evaluations,
     ])->setPaper('a4', 'landscape');
 
     return $pdf->stream("Relatorio_SCA_Mesa_{$id}.pdf");

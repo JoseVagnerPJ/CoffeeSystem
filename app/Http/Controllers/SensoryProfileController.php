@@ -20,14 +20,32 @@ public function index(Request $request)
                   ->orWhere('notes', 'LIKE', "%{$search}%");
             });
         }
-        $profiles = $query->latest()->get();
-
-        // ADICIONADO: Retorno JSON para o autocomplete do Lote Verde
+        // O formulário de lote verde usa a resposta JSON para sugerir perfis sensoriais.
         if ($request->wantsJson() || $request->get('format') == 'json') {
-            return response()->json($profiles);
+            return response()->json($query->latest()->get());
         }
 
-        return view('registries.sensory-profiles.index', compact('profiles'));
+        $sensoryFilters = array_filter($request->validate([
+            'filter_type' => 'nullable|in:0,1',
+            'filter_roast' => 'nullable|string|max:255',
+            'filter_variety' => 'nullable|string|max:255',
+            'filter_notes' => 'nullable|string|max:255',
+        ]), static fn ($value) => $value !== null && $value !== '');
+        if (isset($sensoryFilters['filter_type'])) {
+            $query->where('is_blend', $sensoryFilters['filter_type']);
+        }
+        if (isset($sensoryFilters['filter_roast'])) {
+            $query->where('roast_intensity', $sensoryFilters['filter_roast']);
+        }
+        if (isset($sensoryFilters['filter_notes'])) {
+            $query->where('notes', 'like', '%' . $sensoryFilters['filter_notes'] . '%');
+        }
+        if (isset($sensoryFilters['filter_variety'])) {
+            $query->whereHas('components.sample', fn ($query) => $query->where('variety', 'like', '%' . $sensoryFilters['filter_variety'] . '%'));
+        }
+
+        $profiles = $query->latest()->get();
+        return view('registries.sensory-profiles.index', compact('profiles', 'sensoryFilters'));
     }
 public function store(Request $request)
 {
@@ -39,11 +57,10 @@ public function store(Request $request)
 
     $total = array_sum($request->percentage);
     if (abs($total - 100) > 0.01) {
-        return redirect()->back()->withInput()->withErrors(['blend_error' => "A soma deve ser 100%."]);
+        return redirect()->back()->withInput()->withErrors(['blend_error' => __('A soma deve ser 100%.')]);
     }
 
     DB::transaction(function () use ($request) {
-        // Captura os dados e trata o campo is_blend (Checkbox/Switch)
         $data = $request->only([
             'name', 'roast_intensity', 'color_hex', 'notes', 
             'sweetness', 'acidity', 'body', 'bitterness'
@@ -63,13 +80,12 @@ public function store(Request $request)
         }
     });
 
-    return redirect()->route('registries.sensory-profiles.index')->with('success', 'Perfil cadastrado!');
+    return redirect()->route('registries.sensory-profiles.index')->with('success', __('Perfil cadastrado!'));
 }
     public function searchSamples(Request $request)
     {
         $q = $request->get('q');
         
-        // CORREÇÃO: Removido 'is_active' pois a coluna não existe no seu banco
         $samples = Sample::where(function($query) use ($q) {
                 $query->where('name', 'LIKE', "%{$q}%")
                       ->orWhere('variety', 'LIKE', "%{$q}%")
@@ -83,13 +99,11 @@ public function store(Request $request)
 
     public function show($id) {
         $profile = SensoryProfile::with('components.sample.origin')->findOrFail($id);
-        // Caminho da view de info atualizado (dentro da subpasta partials)
         return view('registries.sensory-profiles.partials.info', compact('profile'));
     }
 
     public function destroy($id) {
         SensoryProfile::findOrFail($id)->delete();
-        // Rota de redirecionamento atualizada
-        return redirect()->route('registries.sensory-profiles.index')->with('success', 'Perfil removido!');
+        return redirect()->route('registries.sensory-profiles.index')->with('success', __('Perfil removido!'));
     }
 }

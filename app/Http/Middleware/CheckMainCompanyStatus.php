@@ -9,32 +9,27 @@ class CheckMainCompanyStatus
 {
     public function handle(Request $request, Closure $next)
     {
-        // 1. Verifica se o usuário está logado e se a relação existe
         if (auth()->check() && auth()->user()->mainCompany) {
             
-            // Se a empresa estiver INATIVA
             if (!auth()->user()->mainCompany->is_active) {
 
-                // COMPORTAMENTO PARA API (FLUTTER)
+                // Revoga o token da API. No navegador, a suspensão encerra a sessão.
                 if ($request->is('api/*') || $request->expectsJson()) {
-                    // Tenta deletar o token apenas se ele existir
                     $token = $request->user()->currentAccessToken();
                     if ($token) {
                         $token->delete();
                     }
-                    return response()->json(['message' => 'O acesso desta unidade está suspenso.'], 403);
+                    return response()->json(['message' => __('O acesso desta unidade está suspenso.')], 403);
                 }
 
-                // COMPORTAMENTO PARA WEB (NAVEGADOR)
                 auth()->guard('web')->logout();
                 
-                // Só tenta mexer na sessão se ela estiver disponível
                 if ($request->hasSession()) {
                     $request->session()->invalidate();
                     $request->session()->regenerateToken();
                 }
                 
-                return redirect()->route('identify')->withErrors(['cnpj' => 'Acesso suspenso para esta unidade.']);
+                return redirect()->route('identify')->withErrors(['cnpj' => __('Acesso suspenso para esta unidade.')]);
             }
         }
 

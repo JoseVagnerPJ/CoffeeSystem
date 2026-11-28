@@ -13,7 +13,6 @@ class TagController extends Controller
      */
     public function index()
     {
-        // Retorna as tags ordenadas por nome
         return response()->json(Tag::orderBy('name', 'asc')->get(['id', 'name']));
     }
 }

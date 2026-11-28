@@ -7,7 +7,7 @@
         width: 100% !important;
         height: 45px !important;
         border-radius: 8px !important;
-        border: 1px solid #dee2e6 !important;
+        border: 1px solid var(--q-border, #dee2e6) !important;
         box-shadow: none !important;
     }
     
@@ -20,7 +20,7 @@
         width: 100%;
         height: 10px;
         border-radius: 5px;
-        background: #dee2e6; 
+        background: var(--q-muted-surface, #dee2e6);
         outline: none; 
     }
     .custom-coffee-range::-webkit-slider-runnable-track {
@@ -66,7 +66,7 @@
     <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
             <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold" style="color: var(--coffee-brown);">Criar Perfil Sensorial</h5>
+                <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Criar Perfil Sensorial') }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
@@ -76,31 +76,31 @@
                     <div class="row g-3">
                         {{-- Cabeçalho do Perfil --}}
                         <div class="col-md-5">
-                            <label class="form-label fw-bold small text-muted">Nome do Perfil</label>
-                            <input type="text" name="name" class="form-control" required placeholder="Ex: Frutado..." style="height: 45px; border-radius: 8px;">
+                            <label class="form-label fw-bold small text-muted">{{ __('Nome do Perfil') }}</label>
+                            <input type="text" name="name" class="form-control" required placeholder="{{ __('Ex: Frutado...') }}" style="height: 45px; border-radius: 8px;">
                         </div>
 
                         {{-- SELETOR DE COR --}}
                         <div class="col-md-2">
-                            <label class="form-label fw-bold small text-muted">Cor Principal</label>
+                            <label class="form-label fw-bold small text-muted">{{ __('Cor Principal') }}</label>
                             <div id="color-picker-container"></div>
                             <input type="hidden" name="color_hex" id="color_hex_hidden" value="#3d2b1f">
                         </div>
 
                         <div class="col-md-2">
-                            <label class="form-label fw-bold small text-muted">Blend?</label>
+                            <label class="form-label fw-bold small text-muted">{{ __('Blend?') }}</label>
                             <div class="form-check form-switch mt-2 ms-2">
                                 <input class="form-check-input" type="checkbox" name="is_blend" id="is_blend_switch" value="1" style="width: 50px; height: 25px;">
                             </div>
                         </div>
                         <div class="col-md-3">
-                             <label class="form-label fw-bold small text-muted">Torra Padrão</label>
+                             <label class="form-label fw-bold small text-muted">{{ __('Torra Padrão') }}</label>
                             <select name="roast_intensity" class="form-select" style="height: 45px; border-radius: 8px;">
-                                <option value="Clara">Clara</option>
-                                <option value="Média-Clara">Média-Clara</option>
-                                <option value="Média" selected>Média</option>
-                                <option value="Média-Escura">Média-Escura</option>
-                                <option value="Escura">Escura</option>
+                                <option value="Clara">{{ __('Clara') }}</option>
+                                <option value="Média-Clara">{{ __('Média-Clara') }}</option>
+                                <option value="Média" selected>{{ __('Média') }}</option>
+                                <option value="Média-Escura">{{ __('Média-Escura') }}</option>
+                                <option value="Escura">{{ __('Escura') }}</option>
                             </select>
                         </div>
 
@@ -108,7 +108,7 @@
 
                         {{-- COMPOSIÇÃO (AMOSTRAS) --}}
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-uppercase mb-3" style="color: var(--coffee-brown); letter-spacing: 1px;">Composição do Perfil (Amostras)</label>
+                            <label class="form-label fw-bold small text-uppercase mb-3" style="color: var(--q-coffee-ink, var(--coffee-brown)); letter-spacing: 1px;">{{ __('Composição do Perfil (Amostras)') }}</label>
                             
                             <div id="components-container" class="bg-light p-3 rounded-3 border">
                                 <div class="row g-2 mb-2 component-row align-items-center">
@@ -116,7 +116,7 @@
                                     </div>
 
                                     <div class="col position-relative">
-                                        <input type="text" class="form-control search-sample-input bg-white" placeholder="Buscar amostra (Nome ou Variedade)..." style="height: 45px; border-radius: 8px;">
+                                        <input type="text" class="form-control search-sample-input bg-white" placeholder="{{ __('Buscar amostra (Nome ou Variedade)...') }}" style="height: 45px; border-radius: 8px;">
                                         <input type="hidden" name="sample_id[]" class="sample-id-hidden" required>
                                         <div class="list-group position-absolute w-100 shadow-lg d-none search-results-container" style="z-index: 2000; top: 100%;"></div>
                                     </div>
@@ -142,10 +142,10 @@
 
                         {{-- ATRIBUTOS E NOTAS --}}
                         <div class="col-md-8">
-                            <label class="form-label fw-bold small text-muted mb-4">Definição Sensorial (Intensidade 1 a 5)</label>
+                            <label class="form-label fw-bold small text-muted mb-4">{{ __('Definição Sensorial (Intensidade 1 a 5)') }}</label>
                             
-                            <div class="row text-center g-4 px-3 p-4 rounded-3 border" style="background-color: #f8f9fa;">
-                                @foreach(['sweetness' => 'Doçura', 'acidity' => 'Acidez', 'body' => 'Corpo', 'bitterness' => 'Amargor'] as $field => $label)
+                            <div class="row text-center g-4 px-3 p-4 rounded-3 border" style="background-color: var(--q-surface, #f8f9fa);">
+                                @foreach(['sweetness' => __('Doçura'), 'acidity' => __('Acidez'), 'body' => __('Corpo'), 'bitterness' => __('Amargor')] as $field => $label)
                                 <div class="col-md-3 col-6 mb-2">
                                     <label for="range_{{ $field }}" class="d-block fw-bold text-dark mb-3" style="font-size: 0.9rem;">{{ $label }}</label>
                                     
@@ -164,16 +164,16 @@
                         </div>
 
                         <div class="col-md-4">
-                             <label class="form-label fw-bold small text-muted mb-3">Notas Sensoriais (Tags)</label>
-                             <textarea name="notes" class="form-control" rows="8" placeholder="Ex: Frutado, Caramelo, Nozes, Floral..." style="border-radius: 8px; resize: none;"></textarea>
-                             <small class="text-muted">Separe por vírgulas.</small>
+                             <label class="form-label fw-bold small text-muted mb-3">{{ __('Notas Sensoriais (Tags)') }}</label>
+                             <textarea name="notes" class="form-control" rows="8" placeholder="{{ __('Ex: Frutado, Caramelo, Nozes, Floral...') }}" style="border-radius: 8px; resize: none;"></textarea>
+                             <small class="text-muted">{{ __('Separe por vírgulas.') }}</small>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 p-4 pt-0">
-                    <button type="button" class="btn btn-light btn-lg px-5" data-bs-dismiss="modal" style="border-radius: 10px;">Cancelar</button>
+                    <button type="button" class="btn btn-light btn-lg px-5" data-bs-dismiss="modal" style="border-radius: 10px;">{{ __('Cancelar') }}</button>
                     <button type="submit" class="btn btn-lg text-white px-5 shadow-sm" style="background-color: #3d2b1f; border-radius: 10px;">
-                        <i class="bi bi-check-lg me-2"></i> Salvar Perfil
+                        <i class="bi bi-check-lg me-2"></i> {{ __('Salvar Perfil') }}
                     </button>
                 </div>
             </form>
@@ -185,7 +185,6 @@
 
 <script>
 $(document).ready(function() {
-    // 0. Inicialização do Seletor de Cor Corrigida
     const pickr = Pickr.create({
         el: '#color-picker-container',
         theme: 'monolith',
@@ -207,11 +206,10 @@ $(document).ready(function() {
         i18n: { 'ui:save': 'Confirmar Cor' }
     });
 
-    // Função central para atualizar cor (Ajustado para não fechar sozinho)
+    // A prévia acompanha a seleção enquanto o seletor permanece aberto.
     function updateColor(color) {
         const hex = color.toHEXA().toString();
         $('#color_hex_hidden').val(hex);
-        // pickr.applyColor() removido daqui para evitar fechar no 'change'
     }
 
     // Eventos do Pickr
@@ -219,10 +217,9 @@ $(document).ready(function() {
     pickr.on('swatchselect', (color) => updateColor(color));
     pickr.on('save', (color) => {
         if (color) updateColor(color);
-        pickr.hide(); // Só fecha agora quando apertar o botão de salvar/confirmar
+        pickr.hide();
     });
 
-    // 1. Alternar modo Blend
     $('#is_blend_switch').change(function() {
         if ($(this).is(':checked')) {
             $('.btn-add-row').removeClass('d-none');
@@ -235,7 +232,6 @@ $(document).ready(function() {
         }
     });
 
-    // 2. Adicionar Nova Linha
     $(document).on('click', '.btn-add-row', function() {
         let newRow = $('.component-row:first').clone();
         newRow.find('input').val('');
@@ -253,7 +249,6 @@ $(document).ready(function() {
 
     $(document).on('click', '.btn-remove-row', function() { $(this).closest('.row').remove(); });
 
-    // 3. Busca Dinâmica de Amostras
     let searchTimeout;
     $(document).on('input', '.search-sample-input', function() {
         let input = $(this);
@@ -290,7 +285,7 @@ $(document).ready(function() {
         $(this).closest('.search-results-container').addClass('d-none');
     });
 
-    // 4. Validação da soma 100%
+    // Os percentuais dos componentes de um blend precisam somar 100%.
     $('#formCreateProfile').submit(function(e) {
         let total = 0;
         $('.percentage-input').each(function() {
@@ -300,7 +295,7 @@ $(document).ready(function() {
         
         if (Math.abs(total - 100) > 0.01) {
             e.preventDefault();
-            $('#blend-error').removeClass('d-none').html(`<i class="bi bi-exclamation-triangle-fill me-1"></i> Soma: <strong>${total.toFixed(2)}%</strong>. O total deve ser 100%.`);
+            $('#blend-error').removeClass('d-none').html(`<i class="bi bi-exclamation-triangle-fill me-1"></i> {{ __('Soma:') }} <strong>${total.toFixed(2)}%</strong>{{ __('. O total deve ser 100%.') }}`);
         }
     });
 });

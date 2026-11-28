@@ -8,13 +8,13 @@
                 // Identifica se o usuário desta ficha é um Desenvolvedor
                 $targetIsDev = ($user->profile && ($user->profile->name === 'Desenvolvedor' || (isset($user->profile->permissions['dev_access']) && $user->profile->permissions['dev_access'])));
                 
-                // REGRA SOLICITADA: Se eu sou dev, altero qualquer um. Se não sou dev, não altero um dev.
+                // A edição de um perfil de desenvolvedor exige a mesma permissão.
                 $canEditThisUser = $isAuthDev || !$targetIsDev;
             @endphp
 
             <div class="modal-header border-0 bg-light rounded-top p-4">
-                <h5 class="modal-title fw-bold" style="color: var(--coffee-brown);">
-                    <i class="bi bi-person-badge me-2"></i>Ficha do Colaborador
+                <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">
+                    <i class="bi bi-person-badge me-2"></i>{{ __('Ficha do Colaborador') }}
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -48,37 +48,37 @@
                             
                             <div class="mb-2">
                                 <span class="badge {{ $user->is_active ? 'bg-success' : 'bg-danger' }} bg-opacity-10 {{ $user->is_active ? 'text-success' : 'text-danger' }} border-0 px-3 py-2 fw-bold">
-                                    {{ $user->is_active ? 'Colaborador Ativo' : 'Acesso Suspenso' }}
+                                    {{ $user->is_active ? __('Colaborador Ativo') : __('Acesso Suspenso') }}
                                 </span>
                             </div>
-                            <small class="text-muted d-block mt-2">Membro desde: <br><strong>{{ $user->created_at->format('d/m/Y') }}</strong></small>
+                            <small class="text-muted d-block mt-2">{{ __('Membro desde:') }} <br><strong>{{ \App\Support\OperationalTime::local($user->created_at)->format(__('d/m/Y')) }}</strong></small>
                         </div>
 
                         {{-- Lado Direito: Dados Editáveis --}}
                         <div class="col-md-8">
                             <div class="d-flex justify-content-between align-items-center mb-3">
-                                <h6 class="info-label mb-0">Configurações de Acesso</h6>
+                                <h6 class="info-label mb-0">{{ __('Configurações de Acesso') }}</h6>
                                 
                                 @if($canEditThisUser)
                                     <button type="button" class="btn btn-sm btn-outline-warning border-0 fw-bold unlock-btn" onclick="enableUserEdit('{{ $user->id }}', this)">
-                                        <i class="bi bi-pencil-square me-1"></i> Alterar Dados
+                                        <i class="bi bi-pencil-square me-1"></i> {{ __('Alterar Dados') }}
                                     </button>
                                 @else
                                     <span class="badge bg-light text-muted border py-2 px-3 fw-normal">
-                                        <i class="bi bi-shield-lock-fill text-warning me-1"></i> Perfil Protegido
+                                        <i class="bi bi-shield-lock-fill text-warning me-1"></i> {{ __('Perfil Protegido') }}
                                     </span>
                                 @endif
                             </div>
 
                             <div class="row g-3">
                                 <div class="col-12">
-                                    <label class="info-label">Nome de Exibição</label>
+                                    <label class="info-label">{{ __('Nome de Exibição') }}</label>
                                     <input type="text" name="name" class="form-control border-0 bg-light p-3 input-field-{{ $user->id }}" 
                                            value="{{ $user->name }}" required disabled style="border-radius: 10px;">
                                 </div>
 
                                 <div class="col-12">
-                                    <label class="info-label">Nível de Acesso (Perfil)</label>
+                                    <label class="info-label">{{ __('Nível de Acesso (Perfil)') }}</label>
                                     <select name="profile_id" class="form-select border-0 bg-light p-3 input-field-{{ $user->id }}" disabled required style="border-radius: 10px;">
                                         @foreach($profiles as $profile)
                                             @php
@@ -114,15 +114,15 @@
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="info-label">Usuário (Login)</label>
+                                    <label class="info-label">{{ __('Usuário (Login)') }}</label>
                                     <input type="text" class="form-control border-0 bg-white p-3 fw-bold text-muted" 
                                            value="@ {{ $user->username }}" readonly style="cursor: not-allowed; border-radius: 10px;">
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="info-label">Nova Senha</label>
+                                    <label class="info-label">{{ __('Nova Senha') }}</label>
                                     <input type="password" name="password" class="form-control border-0 bg-light p-3 input-field-{{ $user->id }}" 
-                                           placeholder="Manter senha atual" disabled style="border-radius: 10px;">
+                                           placeholder="{{ __('Manter senha atual') }}" disabled style="border-radius: 10px;">
                                 </div>
                             </div>
                         </div>
@@ -132,9 +132,9 @@
                 {{-- O rodapé com o botão salvar só existe se o usuário tiver permissão de editar --}}
                 @if($canEditThisUser)
                     <div class="modal-footer border-0 p-4 pt-0 d-none edit-mode-{{ $user->id }}">
-                        <button type="button" class="btn btn-light fw-bold px-4" onclick="location.reload()">Cancelar</button>
+                        <button type="button" class="btn btn-light fw-bold px-4" onclick="location.reload()">{{ __('Cancelar') }}</button>
                         <button type="submit" class="btn text-white fw-bold px-5 shadow-sm" style="background-color: var(--coffee-brown); border-radius: 10px;">
-                            <i class="bi bi-check-lg me-2"></i>Salvar Alterações
+                            <i class="bi bi-check-lg me-2"></i>{{ __('Salvar Alterações') }}
                         </button>
                     </div>
                 @endif

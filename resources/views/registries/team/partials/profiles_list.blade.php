@@ -1,17 +1,21 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h6 class="fw-bold mb-0 text-muted text-uppercase" style="font-size: 0.75rem; letter-spacing: 1px;">Níveis de Acesso</h6>
+    <h6 class="fw-bold mb-0 text-muted text-uppercase" style="font-size: 0.75rem; letter-spacing: 1px;">{{ __('Níveis de Acesso') }}</h6>
     <button class="btn btn-sm btn-outline-dark fw-bold rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#modalCreateProfile">
-        <i class="bi bi-plus-lg me-1"></i> Novo Perfil
+        <i class="bi bi-plus-lg me-1"></i> {{ __('Novo Perfil') }}
     </button>
 </div>
 
+@include('components.list-toolbar', [
+    'tableId' => 'teamProfilesTable',
+    'toolbarClass' => 'px-3',
+])
 <div class="table-responsive">
-    <table class="table table-hover align-middle">
+    <table id="teamProfilesTable" data-list-table class="table table-hover align-middle">
         <thead class="bg-light">
             <tr>
-                <th class="border-0 px-3 py-3 small text-muted text-uppercase fw-bold" style="width: 35%;">Nome do Perfil</th>
-                <th class="border-0 py-3 small text-muted text-uppercase fw-bold">Resumo de Acesso</th>
-                <th class="border-0 py-3 text-center small text-muted text-uppercase fw-bold" style="width: 150px;">Ações</th>
+                <th class="border-0 px-3 py-3 small text-muted text-uppercase fw-bold" style="width: 35%;">{{ __('Nome do Perfil') }}</th>
+                <th class="border-0 py-3 small text-muted text-uppercase fw-bold">{{ __('Resumo de Acesso') }}</th>
+                <th data-list-skip class="border-0 py-3 text-center small text-muted text-uppercase fw-bold" style="width: 150px;">{{ __('Ações') }}</th>
             </tr>
         </thead>
         <tbody>
@@ -31,10 +35,10 @@
                     @if($profile->permissions)
                         @php $count = count(array_filter($profile->permissions)); @endphp
                         <span class="badge bg-dark bg-opacity-10 text-dark border-0 fw-bold">
-                            {{ $count }} Permissões Ativas
+                            {{ $count }} {{ __('Permissões Ativas') }}
                         </span>
                     @else
-                        <span class="text-muted small">Nenhum acesso definido.</span>
+                        <span class="text-muted small">{{ __('Nenhum acesso definido.') }}</span>
                     @endif
                 </td>
                 <td class="text-center">
@@ -42,15 +46,15 @@
                         {{-- Detalhes sempre visível --}}
                         <button class="btn btn-sm btn-light rounded-circle shadow-sm" 
                                 data-bs-toggle="modal" data-bs-target="#modalViewProfile{{ $profile->id }}" 
-                                title="Ver Detalhes">
+                                title="{{ __('Ver Detalhes') }}">
                             <i class="bi bi-info-circle-fill text-primary"></i>
                         </button>
 
                         {{-- LÓGICA DE EXCLUSÃO --}}
                         @if($isRowDevProfile)
                             {{-- Perfil Dev é intocável --}}
-                            <span class="badge bg-light text-muted border fw-normal d-flex align-items-center px-2" title="Perfil Protegido pelo Sistema">
-                                <i class="bi bi-shield-lock-fill me-1 text-warning"></i> Sistema
+                            <span class="badge bg-light text-muted border fw-normal d-flex align-items-center px-2" title="{{ __('Perfil Protegido pelo Sistema') }}">
+                                <i class="bi bi-shield-lock-fill me-1 text-warning"></i> {{ __('Sistema') }}
                             </span>
                         @elseif($canUserDeleteProfiles)
                             {{-- Só Admin Total ou Dev excluem outros perfis --}}
@@ -58,8 +62,8 @@
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="btn btn-sm btn-light rounded-circle shadow-sm" 
-                                        onclick="return confirm('ATENÇÃO: Deseja excluir este perfil? Usuários vinculados ficarão sem permissões.')"
-                                        title="Excluir Perfil">
+                                        onclick="return confirm({{ json_encode(__('ATENÇÃO: Deseja excluir este perfil? Usuários vinculados ficarão sem permissões.'), JSON_HEX_APOS | JSON_HEX_QUOT) }})"
+                                        title="{{ __('Excluir Perfil') }}">
                                     <i class="bi bi-trash-fill text-danger"></i>
                                 </button>
                             </form>
@@ -69,7 +73,7 @@
             </tr>
             @include('registries.team.partials.view_profile', ['profile' => $profile])
             @empty
-            <tr><td colspan="3" class="text-center py-5 text-muted">Nenhum perfil encontrado.</td></tr>
+            <tr><td colspan="3" class="text-center py-5 text-muted">{{ __('Nenhum perfil encontrado.') }}</td></tr>
             @endforelse
         </tbody>
     </table>

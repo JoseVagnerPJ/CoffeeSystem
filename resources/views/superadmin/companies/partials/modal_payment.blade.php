@@ -3,7 +3,7 @@
         <div class="modal-content border-0 shadow" style="border-radius: 15px;">
             <div class="modal-header border-0 ps-4 pt-4">
                 <h5 class="modal-title fw-bold text-success">
-                    <i class="bi bi-currency-dollar me-1"></i> Registrar Pagamento
+                    <i class="bi bi-currency-dollar me-1"></i> {{ __('Registrar Pagamento') }}
                 </h5>
                 <button type="button" class="btn-close me-2" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -14,12 +14,12 @@
                 
                 <div class="modal-body px-4">
                     <p class="small text-muted mb-4">
-                        Confirmando recebimento para: <strong id="paymentCompanyName" class="text-dark"></strong>
+                        {{ __('Confirmando recebimento para:') }} <strong id="paymentCompanyName" class="text-dark"></strong>
                     </p>
                     
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold">Data do Pagamento</label>
+                            <label class="form-label small fw-bold">{{ __('Data do Pagamento') }}</label>
                             <input type="date" class="form-control border-0 bg-light" name="payment_date" required value="{{ date('Y-m-d') }}">
                         </div>
 
@@ -29,30 +29,30 @@
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label small fw-bold">Forma de Pagamento</label>
+                            <label class="form-label small fw-bold">{{ __('Forma de Pagamento') }}</label>
                             <select class="form-select border-0 bg-light" name="payment_method" required>
-                                <option value="" selected disabled>Selecione uma opção...</option>
+                                <option value="" selected disabled>{{ __('Selecione uma opção...') }}</option>
                                 <option value="pix">Pix</option>
-                                <option value="boleto">Boleto</option>
-                                <option value="transferencia">Transferência Bancária</option>
-                                <option value="cartao_credito">Cartão de Crédito</option>
-                                <option value="cartao_debito">Cartão de Débito</option>
-                                <option value="dinheiro">Dinheiro</option>
-                                <option value="outros">Outros...</option>
+                                <option value="boleto">{{ __('Boleto') }}</option>
+                                <option value="transferencia">{{ __('Transferência Bancária') }}</option>
+                                <option value="cartao_credito">{{ __('Cartão de Crédito') }}</option>
+                                <option value="cartao_debito">{{ __('Cartão de Débito') }}</option>
+                                <option value="dinheiro">{{ __('Dinheiro') }}</option>
+                                <option value="outros">{{ __('Outros...') }}</option>
                             </select>
                         </div>
 
                         <div class="col-12">
-                            <label class="form-label small fw-bold">Observações Internas</label>
-                            <textarea class="form-control border-0 bg-light" name="notes" rows="3" placeholder="Ex: Referente à mensalidade de Janeiro/2026..."></textarea>
+                            <label class="form-label small fw-bold">{{ __('Observações Internas') }}</label>
+                            <textarea class="form-control border-0 bg-light" name="notes" rows="3" placeholder="{{ __('Ex: Referente à mensalidade de Janeiro/2026...') }}"></textarea>
                         </div>
                     </div>
                 </div>
 
                 <div class="modal-footer border-0 pb-4 px-4">
-                    <button type="button" class="btn btn-light fw-bold px-4" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-light fw-bold px-4" data-bs-dismiss="modal">{{ __('Cancelar') }}</button>
                     <button type="submit" id="btnConfirmPayment" class="btn btn-success fw-bold px-4 shadow-sm">
-                        Confirmar Recebimento
+                        {{ __('Confirmar Recebimento') }}
                     </button>
                 </div>
             </form>
