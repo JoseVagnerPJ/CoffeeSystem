@@ -339,6 +339,15 @@
                     @php
                         $workModule = \App\Support\WorkModule::current(request());
                     @endphp
+                    <ul class="nav flex-column mb-2">
+                        <li>
+                            <a href="{{ route('inicio') }}" class="nav-link sidebar-item {{ request()->routeIs('inicio') ? 'active' : '' }}"
+                               title="{{ __('Início') }}" @if(request()->routeIs('inicio')) aria-current="page" @endif>
+                                <i class="bi bi-house-door sidebar-icon" aria-hidden="true"></i>
+                                <span class="sidebar-label">{{ __('Início') }}</span>
+                            </a>
+                        </li>
+                    </ul>
                     <section class="sidebar-modules" aria-labelledby="sidebarModulesHeading">
                         <div id="sidebarModulesHeading" class="sidebar-heading">
                             <span class="sidebar-label">{{ __('Módulos') }}</span>
@@ -388,6 +397,13 @@
                                 <i class="bi bi-people sidebar-icon" aria-hidden="true"></i>
                                 <span class="sidebar-label">{{ __('Cadastros') }}</span>
                                 @if(!$canReg) <i class="bi bi-lock-fill sidebar-lock" title="{{ __('Sem permissão') }}"></i> @endif
+                            </a>
+                        </li>
+                        <li>
+                            <a href="{{ route('reports.index') }}" class="nav-link sidebar-item {{ request()->routeIs('reports.*') ? 'active' : '' }}"
+                               title="{{ __('Relatórios') }}" @if(request()->routeIs('reports.*')) aria-current="page" @endif>
+                                <i class="bi bi-bar-chart-line sidebar-icon" aria-hidden="true"></i>
+                                <span class="sidebar-label">{{ __('Relatórios') }}</span>
                             </a>
                         </li>
                         <li>

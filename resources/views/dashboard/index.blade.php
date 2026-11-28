@@ -1,317 +1,222 @@
 @extends('layouts.app')
 
-@section('title', __('Painel'))
+@section('title', __('Visão geral'))
 
 @section('content')
-<div class="container-fluid py-4" style="background-color: var(--q-surface, #f4f1ee); min-height: 100vh;">
-    <div class="mb-4">
-        <h2 class="h3 fw-bold mb-0" style="color: var(--q-coffee-ink, #3d2b1f);">{{ __('Bem vindo,') }} {{ $user->name }}! 👋</h2>
-    </div>
+<link rel="stylesheet" href="{{ asset('css/analytics.css') }}">
+<div class="analytics-page">
+    <header class="d-flex align-items-start justify-content-between flex-wrap gap-3 mb-3">
+        <div>
+            <h1 class="h3 fw-bold analytics-heading mb-1">{{ __('Visão geral') }}</h1>
+            <p class="text-muted mb-0">{{ auth()->user()->mainCompany->name }}</p>
+        </div>
+        <a class="btn btn-sm btn-outline-secondary" href="{{ route('reports.index') }}">
+            <i class="bi bi-bar-chart-line me-1" aria-hidden="true"></i>{{ __('Relatórios') }}
+        </a>
+    </header>
 
-    {{-- MAPA DE ESTOQUE --}}
-    <div class="card border-0 shadow-sm p-4 mb-4" style="border-radius: 20px;">
-        <h6 class="fw-bold mb-4 text-dark text-uppercase" style="font-size: 0.8rem;">{{ __('Mapa de Estoque por Perfil (Total KG)') }}</h6>
-        @if($estoquePorPerfil->isEmpty())
-            <div class="py-5 text-center text-muted">{{ __('Não existem dados a exibir') }}</div>
-        @else
-            <div style="height: 200px;"><canvas id="chartEstoqueTotal"></canvas></div>
-            <div class="d-flex flex-wrap justify-content-center mt-4 gap-3">
-                @foreach($estoquePorPerfil as $item)
-                    <div class="d-flex align-items-center">
-                        <div style="width: 12px; height: 12px; border-radius: 3px; background-color: {{ $item->sensoryProfile?->color_hex ?? '#6c757d' }}; margin-right: 6px;"></div>
-                        <span class="text-uppercase" style="font-size: 0.7rem; color: var(--q-ink, #000); font-weight: 800;">{{ $item->sensoryProfile?->name ?? __('Sem Perfil') }}</span>
-                    </div>
-                @endforeach
-            </div>
-        @endif
-    </div>
-
-    {{-- FILTRO SENSORIAL --}}
-    <h6 class="fw-bold text-uppercase mb-3" style="color: #c0a16b; font-size: 0.7rem; letter-spacing: 1px;">{{ __('Filtragem por Perfil') }}</h6>
-    <div class="sensory-scroll-container mb-4">
-        <div class="sensory-single-row">
-            @foreach($estoquePorPerfil as $item)
-            @continue(!$item->sensoryProfile)
-            <div class="card profile-card shadow-sm" id="profile-{{ $item->sensory_profile_id }}" onclick="toggleProfileFilter({{ $item->sensory_profile_id }})" style="--profile-color: {{ $item->sensoryProfile->color_hex ?: '#6c757d' }};">
-                <div class="p-2 d-flex flex-column justify-content-center h-100">
-                    <span class="fw-bold text-uppercase">{{ $item->sensoryProfile->name }}</span>
-                    <div class="d-flex justify-content-between align-items-end mt-1">
-                        <h4 class="fw-bold mb-0">{{ \App\Support\LocalizedNumber::format($item->total_kg, 1) }}<small class="small"> kg</small></h4>
-                        <span class="fw-bold small">{{ $item->total_sacas }} {{ __('SACAS') }}</span>
-                    </div>
+    @if(!$catalog)
+        <p class="analytics-panel text-muted">{{ __('Nenhum indicador disponível para seu acesso.') }}</p>
+    @else
+        <form class="analytics-panel mb-3" action="{{ route('inicio') }}" method="GET">
+            @if($all)
+                <input type="hidden" name="range" value="all">
+            @endif
+            @if($errors->any())
+                <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
+            @endif
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h2 class="h6 mb-0">{{ __('Filtros do painel') }}</h2>
+                <div class="d-flex flex-wrap gap-1">
+                    @foreach($presets as $label => $preset)
+                        @php
+                            $selected = $preset === ($all ? ['range' => 'all'] : $period);
+                        @endphp
+                        <a class="btn btn-sm {{ $selected ? 'btn-dark' : 'btn-outline-secondary' }}"
+                           @if($selected) aria-current="true" @endif href="{{ route('inicio', $preset + $profile) }}">{{ $label }}</a>
+                    @endforeach
                 </div>
             </div>
+            <div class="row g-2 align-items-end">
+                <div class="col-sm">
+                    <label for="dash-start" class="form-label small">{{ __('Data inicial') }}</label>
+                    <input type="date" id="dash-start" class="form-control form-control-sm" name="start_date" value="{{ $period['start_date'] ?? '' }}" @unless($all) required @endunless>
+                </div>
+                <div class="col-sm">
+                    <label for="dash-end" class="form-label small">{{ __('Data final') }}</label>
+                    <input type="date" id="dash-end" class="form-control form-control-sm" name="end_date" value="{{ $period['end_date'] ?? '' }}" @unless($all) required @endunless>
+                </div>
+                @if($profiles->isNotEmpty())
+                    <div class="col-sm">
+                        <label for="dash-profile" class="form-label small">{{ __('Perfil Sensorial') }}</label>
+                        <select id="dash-profile" name="profile_id" class="form-select form-select-sm">
+                            <option value="">{{ __('Todos os Perfis') }}</option>
+                            @foreach($profiles as $id => $name)
+                                <option value="{{ $id }}" @selected((string) $profileId === (string) $id)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
+                <div class="col-sm-auto">
+                    <button class="btn btn-sm btn-dark" type="submit">{{ __('Aplicar Filtros') }}</button>
+                </div>
+            </div>
+        </form>
+
+        <div class="analytics-metrics mb-3">
+            @isset($catalog['stock'])
+                @include('dashboard.metric', [
+                    'label' => __('Saldo atual de café verde'),
+                    'value' => \App\Support\LocalizedNumber::format($stock->sum('total_kg'), 1) . ' kg',
+                    'detail' => __(':count sacas com saldo', ['count' => \App\Support\LocalizedNumber::format($stock->sum('total_sacas'), 0)]),
+                    'parameters' => ['type' => 'stock'] + $profile,
+                ])
+                @include('dashboard.metric', [
+                    'label' => __('Saídas registradas'),
+                    'value' => \App\Support\LocalizedNumber::format($charts['movements']['totals']['out'], 1) . ' kg',
+                    'detail' => __('No período selecionado'),
+                    'parameters' => ['type' => 'movements', 'status' => 'out'] + $period + $profile,
+                ])
+            @endisset
+            @isset($charts['laboratory'])
+                @include('dashboard.metric', [
+                    'label' => __('Mesas de prova'),
+                    'value' => \App\Support\LocalizedNumber::format($charts['laboratory']['totals']['sessions'], 0),
+                    'detail' => __(':count xícaras no período', ['count' => \App\Support\LocalizedNumber::format($charts['laboratory']['totals']['cups'], 0)]),
+                    'parameters' => ['type' => 'laboratory'] + $period,
+                ])
+            @endisset
+            @isset($charts['roasting'])
+                @include('dashboard.metric', [
+                    'label' => __('Café torrado'),
+                    'value' => \App\Support\LocalizedNumber::format($charts['roasting']['totals']['weight'], 1) . ' kg',
+                    'detail' => __('Peso final dos ciclos concluídos'),
+                    'parameters' => ['type' => 'roasting', 'status' => 'finished'] + $period + $profile,
+                ])
+            @endisset
+        </div>
+
+        <div class="analytics-grid">
+            @isset($catalog['stock'])
+                <section class="analytics-panel">
+                    @include('dashboard.panel-header', [
+                        'heading' => __('Mapa de Estoque por Perfil (Total KG)'),
+                        'parameters' => ['type' => 'stock'] + $profile,
+                    ])
+                    <p class="small text-muted">{{ __('O saldo atual independe do período selecionado.') }}</p>
+                    @if($stock->isNotEmpty())
+                        <div class="analytics-chart"><canvas data-company-chart="stock" role="img" aria-label="{{ __('Mapa de Estoque por Perfil (Total KG)') }}"></canvas></div>
+                        <ul class="list-unstyled d-flex flex-wrap gap-2 mt-3 mb-0 small">
+                            @foreach($stock as $item)
+                                <li class="analytics-chip">
+                                    <i class="bi bi-square-fill me-1" style="color: {{ $item->sensoryProfile?->color_hex ?: '#6c757d' }}" aria-hidden="true"></i>
+                                    @if($item->sensoryProfile)
+                                        <a class="text-reset" href="{{ route('reports.index', ['type' => 'stock', 'profile_id' => $item->sensory_profile_id]) }}">{{ $item->sensoryProfile->name }}</a>
+                                    @else
+                                        {{ __('Sem Perfil') }}
+                                    @endif
+                                    <strong>{{ \App\Support\LocalizedNumber::format($item->total_kg, 1) }} kg</strong>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @else
+                        <p class="analytics-chart-note text-muted mb-0">{{ __('Não existem dados a exibir') }}</p>
+                    @endif
+                </section>
+            @endisset
+            @foreach($charts as $type => $chart)
+                @php
+                    $heading = match ($type) {
+                        'movements' => __('Movimentações de estoque'),
+                        'laboratory' => __('Produtividade do laboratório'),
+                        'roasting' => __('Volume de torra'),
+                    };
+                    $parameters = ['type' => $type] + $period + match ($type) {
+                        'laboratory' => [],
+                        'roasting' => ['status' => 'finished'] + $profile,
+                        default => $profile,
+                    };
+                @endphp
+                <section class="analytics-panel">
+                    @include('dashboard.panel-header', ['heading' => $heading, 'parameters' => $parameters])
+                    @if($chart['labels'])
+                        <div class="analytics-chart"><canvas data-company-chart="{{ $type }}" role="img" aria-label="{{ $heading }}"></canvas></div>
+                        <details class="analytics-filters small mt-2">
+                            <summary>{{ __('Ver dados do gráfico') }}</summary>
+                            <div class="table-responsive">
+                                <table class="table table-sm mb-0">
+                                    <thead><tr><th scope="col">{{ __('Período') }}</th>@foreach($chart['series'] as $label)<th scope="col">{{ $label }}</th>@endforeach</tr></thead>
+                                    <tbody>
+                                        @foreach($chart['labels'] as $i => $label)
+                                            <tr>
+                                                <th scope="row">{{ $label }}</th>
+                                                @foreach($chart['values'] as $points)
+                                                    <td>{{ \App\Support\LocalizedNumber::format($points[$i], $type === 'laboratory' ? 0 : 1) }}</td>
+                                                @endforeach
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    @else
+                        <p class="analytics-chart-note text-muted mb-0">{{ __('Sem dados no período selecionado.') }}</p>
+                    @endif
+                </section>
             @endforeach
         </div>
-    </div>
-
-    {{-- PAINEL DE FILTROS GLOBAL --}}
-<div class="card border-0 shadow-sm p-3 mb-4" style="border-radius: 20px; background: var(--q-surface, #fff);">
-    <div class="row g-3 align-items-end">
-        <div class="col-md-3">
-            <label class="fw-bold text-muted mb-1 small">{{ __('DATA INICIAL') }}</label>
-            <input type="date" id="filter_start_date" class="form-control border-0 bg-light" oninput="setCustomRange()">
-        </div>
-        <div class="col-md-3">
-            <label class="fw-bold text-muted mb-1 small">{{ __('DATA FINAL') }}</label>
-            <input type="date" id="filter_end_date" class="form-control border-0 bg-light" oninput="setCustomRange()">
-        </div>
-        <div class="col-md-3">
-            <label class="fw-bold text-muted mb-1 small">{{ __('ATALHO RÁPIDO') }}</label>
-            <select class="form-select border-0 bg-light fw-bold" id="quick_filter" onchange="applyQuickFilter(this.value)">
-                <option value="last_week">{{ __('Última Semana') }}</option>
-                <option value="curr_month">{{ __('Mês Atual') }}</option>
-                <option value="last_month">{{ __('Último Mês') }}</option>
-                <option value="this_year">{{ __('Este Ano') }}</option>
-                <option value="last_year">{{ __('Último Ano') }}</option>
-                <option value="all">{{ __('Todos (Geral)') }}</option>
-                <option value="custom" id="opt-custom" disabled>{{ __('Customizado...') }}</option>
-            </select>
-        </div>
-        <div class="col-md-3">
-            <button onclick="refreshAllData()" class="btn btn-dark w-100 fw-bold" style="height: 45px;">
-                <i class="bi bi-filter-circle-fill me-2"></i> {{ __('APLICAR FILTROS') }}
-            </button>
-        </div>
-    </div>
+    @endif
 </div>
+@endsection
 
-    <div class="row g-4">
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm p-4 h-100" style="border-radius: 20px;">
-                <h6 class="fw-bold mb-4" style="color: var(--q-coffee-ink, #3d2b1f);">{{ __('PRODUTIVIDADE LABORATÓRIO') }}</h6>
-                <div style="height: 300px;"><canvas id="chartLab"></canvas></div>
-            </div>
-        </div>
-        <div class="col-lg-6">
-            <div class="card border-0 shadow-sm p-4 h-100" style="border-radius: 20px;">
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <h6 class="fw-bold mb-0 text-dark" id="tituloMovimentacao">{{ __('MOVIMENTAÇÕES') }}</h6>
-                    <div class="btn-group shadow-sm">
-                        <button id="btn-tipo-entrada" onclick="toggleMovimentacao('entrada')" class="btn btn-sm btn-success text-white">{{ __('📈 Entradas') }}</button>
-                        <button id="btn-tipo-saida" onclick="toggleMovimentacao('saida')" class="btn btn-sm btn-outline-danger">{{ __('📉 Saídas') }}</button>
-                    </div>
-                </div>
-                <div style="height: 300px;"><canvas id="chartUltimos"></canvas></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<style>
-    .sensory-scroll-container { overflow-x: auto; padding-bottom: 10px; }
-    .sensory-single-row { display: flex; gap: 12px; height: 90px; }
-    .profile-card {
-        cursor: pointer;
-        border-radius: 12px;
-        min-width: 240px;
-        flex-shrink: 0;
-        color: var(--q-ink, var(--bs-body-color));
-        background: var(--q-muted-surface, var(--bs-body-bg));
-        border: 1px solid var(--q-border, var(--bs-border-color));
-        border-inline-start: 5px solid var(--profile-color);
-    }
-    .profile-card.active-filter { outline: 2px solid var(--q-coffee-accent, #8c694b); outline-offset: -3px; }
-</style>
-
+@push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    let activeProfileId = null, currentTipo = 'entrada', chartLab, chartUltimos, chartEstoque;
-    let selectedRangeType = 'last_week';
+    (() => {
+        if (!window.Chart) return;
 
-    function applyQuickFilter(value) {
-        selectedRangeType = value;
-        const startInput = document.getElementById('filter_start_date');
-        const endInput = document.getElementById('filter_end_date');
-        const now = new Date();
-        let start = new Date(), end = new Date();
-
-        switch(value) {
-            case 'last_week': start.setDate(now.getDate() - 6); break;
-            case 'curr_month': start = new Date(now.getFullYear(), now.getMonth(), 1); break;
-            case 'last_month': start = new Date(now.getFullYear(), now.getMonth() - 1, 1); end = new Date(now.getFullYear(), now.getMonth(), 0); break;
-            case 'this_year': start = new Date(now.getFullYear(), 0, 1); break;
-            case 'last_year': start = new Date(now.getFullYear() - 1, 0, 1); end = new Date(now.getFullYear() - 1, 11, 31); break;
-            case 'all': start = new Date(2025, 0, 1); break;
-        }
-        startInput.value = calendarDate(start);
-        endInput.value = calendarDate(end);
-    }
-
-    function calendarDate(date) {
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${date.getFullYear()}-${month}-${day}`;
-    }
-
-    function setCustomRange() {
-        selectedRangeType = 'custom';
-        document.getElementById('quick_filter').value = 'custom';
-    }
-
-    function processChartData(apiData, type) {
-        // Se for "Todos", plota cada ponto sem criar lacunas
-        if (selectedRangeType === 'all') {
-            return {
-                labels: apiData.map(d => d.tempo || d.data),
-                mesas: apiData.map(d => d.total_mesas || 0),
-                xicaras: apiData.map(d => d.total_xicaras || 0),
-                mov: apiData.map(d => d.peso || 0)
-            };
-        }
-
-        const startVal = document.getElementById('filter_start_date').value;
-        const endVal = document.getElementById('filter_end_date').value;
-        if(!startVal || !endVal) return { labels: [], mesas: [], xicaras: [], mov: [] };
-
-        const start = new Date(startVal + 'T00:00:00');
-        const end = new Date(endVal + 'T23:59:59');
-        
-        let labels = [], valuesMesas = [], valuesXicaras = [], valuesMov = [];
-        let current = new Date(start);
-        const weekday = new Intl.DateTimeFormat(document.documentElement.lang, { weekday: 'short' });
-        const displayDate = new Intl.DateTimeFormat(document.documentElement.lang, { day: '2-digit', month: '2-digit' });
-
-        // Diferença em dias para decidir o formato do label
-        const diffDays = Math.ceil((end - start) / (1000 * 60 * 60 * 24));
-
-        while (current <= end) {
-            const dataChave = calendarDate(current);
-            
-            // Se o intervalo for curto, mostra o dia da semana. Se for longo, só o número do dia.
-            if (diffDays <= 7) {
-                labels.push([weekday.format(current), displayDate.format(current)]);
-            } else {
-                labels.push(displayDate.format(current));
-            }
-
-            const match = apiData.find(d => (d.tempo || d.data) === dataChave);
-            
-            if (type === 'lab') {
-                valuesMesas.push(match ? match.total_mesas : 0);
-                valuesXicaras.push(match ? match.total_xicaras : 0);
-            } else {
-                valuesMov.push(match ? match.peso : 0);
-            }
-            current.setDate(current.getDate() + 1);
-        }
-        return { labels, mesas: valuesMesas, xicaras: valuesXicaras, mov: valuesMov };
-    }
-
-    async function refreshAllData() {
-        const start = document.getElementById('filter_start_date').value;
-        const end = document.getElementById('filter_end_date').value;
-        const perfil = activeProfileId;
-
-        if(!start || !end) return;
-
-        // Feedback visual simples
-        const btn = document.querySelector('button[onclick="refreshAllData()"]');
-        const originalText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>';
-        btn.append(@json(__('CARREGANDO...')));
-
-        try {
-            // Busca Lab
-            const resLab = await fetch(`/dashboard/laboratorio-data?start_date=${start}&end_date=${end}&range_type=${selectedRangeType}`);
-            const dataLab = await resLab.json();
-            const procLab = processChartData(dataLab.raw_data, 'lab');
-            chartLab.data.labels = procLab.labels;
-            chartLab.data.datasets[0].data = procLab.mesas;
-            chartLab.data.datasets[1].data = procLab.xicaras;
-            chartLab.update();
-
-            // Busca Movimentação
-            const resMov = await fetch(`/dashboard/movimentacao-data?tipo=${currentTipo}&perfil_id=${perfil || ''}&start_date=${start}&end_date=${end}&range_type=${selectedRangeType}`);
-            const dataMov = await resMov.json();
-            const procMov = processChartData(dataMov.dados, 'mov');
-            document.getElementById('tituloMovimentacao').innerText = dataMov.titulo;
-            chartUltimos.data.labels = procMov.labels;
-            chartUltimos.data.datasets[0].data = procMov.mov;
-            chartUltimos.data.datasets[0].label = dataMov.label;
-            chartUltimos.update();
-
-        } catch(e) {
-            console.error("Erro no refresh:", e);
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-        }
-    }
-
-    function toggleMovimentacao(tipo) {
-        currentTipo = tipo;
-        document.getElementById('btn-tipo-entrada').className = tipo === 'entrada' ? 'btn btn-sm btn-success text-white' : 'btn btn-sm btn-outline-success';
-        document.getElementById('btn-tipo-saida').className = tipo === 'saida' ? 'btn btn-sm btn-danger text-white' : 'btn btn-sm btn-outline-danger';
-        refreshAllData();
-    }
-
-    function toggleProfileFilter(id) {
-        activeProfileId = (activeProfileId === id) ? null : id;
-        document.querySelectorAll('.profile-card').forEach(c => {
-            c.classList.toggle('active-filter', activeProfileId === parseInt(c.id.split('-')[1]));
-        });
-        refreshAllData();
-    }
-
-    function initCharts() {
-        const palette = getComputedStyle(document.documentElement);
-        const dark = document.documentElement.dataset.bsTheme === 'dark';
-        const accent = palette.getPropertyValue('--q-coffee-accent').trim() || '#c0a16b';
-        Chart.defaults.color = palette.getPropertyValue('--bs-body-color').trim();
-        Chart.defaults.borderColor = palette.getPropertyValue('--bs-border-color').trim();
+        const attributes = getComputedStyle(document.documentElement);
+        Chart.defaults.color = attributes.getPropertyValue('--bs-body-color').trim();
+        Chart.defaults.borderColor = attributes.getPropertyValue('--bs-border-color').trim();
         Chart.defaults.locale = document.documentElement.lang;
-        chartLab = new Chart(document.getElementById('chartLab'), {
-            type: 'line',
-            data: { labels: [], datasets: [
-                { label: @json(__('Mesas')), data: [], borderColor: dark ? '#d79b76' : '#3d2b1f', backgroundColor: dark ? 'rgba(215, 155, 118, 0.1)' : 'rgba(61, 43, 31, 0.05)', fill: true, tension: 0.3 },
-                { label: @json(__('Xícaras')), data: [], borderColor: accent, backgroundColor: 'rgba(192, 161, 107, 0.05)', fill: true, tension: 0.3 }
-            ]},
-            options: { responsive: true, maintainAspectRatio: false }
-        });
-        chartUltimos = new Chart(document.getElementById('chartUltimos'), {
-            type: 'line',
-            data: { labels: [], datasets: [{ label: 'kg', data: [], borderColor: accent, backgroundColor: 'rgba(192, 161, 107, 0.1)', fill: true, tension: 0.3, borderWidth: 3 }]},
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }}
-        });
-        const stockCanvas = document.getElementById('chartEstoqueTotal');
-        if (!stockCanvas) return;
-
-        chartEstoque = new Chart(stockCanvas, {
-            type: 'bar',
-            data: {
-                labels: {{ \Illuminate\Support\Js::from($estoquePorPerfil->map(fn ($item) => $item->sensoryProfile?->name ?? __('Sem Perfil'))) }},
-                datasets: [{
-                    data: {{ \Illuminate\Support\Js::from($estoquePorPerfil->pluck('total_kg')) }},
-                    backgroundColor: {{ \Illuminate\Support\Js::from($estoquePorPerfil->map(fn ($item) => $item->sensoryProfile?->color_hex ?? '#6c757d')) }},
-                    borderRadius: 5,
-                    minBarLength: 3
-                }]
-            },
-            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false } }}
-        });
-    }
-    function enableHorizontalScroll() {
-        const container = document.querySelector('.sensory-scroll-container');
-        if (container) {
-            container.addEventListener('wheel', (evt) => {
-                if (evt.deltaY !== 0) {
-                    evt.preventDefault();
-                    container.scrollLeft += evt.deltaY;
-                }
-            }, { passive: false });
+        const accent = attributes.getPropertyValue('--q-coffee-accent').trim() || '#a37d50';
+        const options = {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            scales: { y: { beginAtZero: true } }
+        };
+        const stockCanvas = document.querySelector('[data-company-chart="stock"]');
+        if (stockCanvas) {
+            new Chart(stockCanvas, {
+                type: 'bar',
+                data: {
+                    labels: {{ \Illuminate\Support\Js::from($stock->map(fn ($item) => $item->sensoryProfile?->name ?? __('Sem Perfil'))) }},
+                    datasets: [{
+                        label: 'kg',
+                        data: {{ \Illuminate\Support\Js::from($stock->pluck('total_kg')) }},
+                        backgroundColor: {{ \Illuminate\Support\Js::from($stock->map(fn ($item) => $item->sensoryProfile?->color_hex ?: '#6c757d')) }},
+                        borderRadius: 5,
+                        minBarLength: 3
+                    }]
+                },
+                options: { ...options, plugins: { legend: { display: false } }, scales: { ...options.scales, x: { display: false } } }
+            });
         }
-    }
-
-    window.onload = () => {
-        initCharts();
-        
-        enableHorizontalScroll();
-        
-        applyQuickFilter('last_week');
-        
-        refreshAllData();
-    };
+        const charts = {{ \Illuminate\Support\Js::from($charts) }};
+        for (const canvas of document.querySelectorAll('[data-company-chart]:not([data-company-chart="stock"])')) {
+            const type = canvas.dataset.companyChart;
+            const chart = charts[type];
+            const datasets = Object.entries(chart.series).map(([key, label], index) => ({
+                label,
+                data: chart.values[key],
+                borderColor: index ? '#438e8a' : accent,
+                backgroundColor: index ? '#438e8a' : accent,
+                borderRadius: 3,
+                tension: 0.2
+            }));
+            new Chart(canvas, { type: type === 'laboratory' ? 'line' : 'bar', data: { labels: chart.labels, datasets }, options });
+        }
+    })();
 </script>
-@endsection
+@endpush

@@ -8,51 +8,6 @@
 @media print {
     main > :not(#print-report) { display: none !important; }
     #print-report { font-family: Arial, sans-serif; }
-
-    /* 2. Estrutura da Mesa (Bordas contínuas) */
-    .print-session-wrapper {
-        border-left: 1.5pt solid #333;
-        border-right: 1.5pt solid #333;
-        margin-bottom: 30px;
-        page-break-inside: avoid; 
-    }
-
-    .print-session-header {
-        border-top: 1.5pt solid #333;
-        border-bottom: 1.2pt solid #333;
-        padding: 15px;
-        background-color: var(--q-surface, #f8f9fa) !important;
-        -webkit-print-color-adjust: exact;
-    }
-
-    .print-session-footer {
-        border-bottom: 1.5pt solid #333;
-        width: 100%;
-        height: 1px;
-    }
-
-    .print-cup-container {
-        padding-left: 15px; 
-        padding-right: 15px;
-    }
-
-    .print-cup-row {
-        border-bottom: 0.5pt solid #eee;
-        padding: 6px 0;
-        display: flex;
-        align-items: center;
-        page-break-inside: avoid; 
-        font-size: 7.5pt; /* Leve aumento para melhorar leitura */
-    }
-
-    /* Ajuste de larguras para Landscape */
-    .col-print-pos   { width: 35px; text-align: left; color: var(--q-muted, #666); }
-    .col-print-info  { width: 160px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .col-print-attr  { flex: 1; text-align: center; font-weight: 600; min-width: 45px; }
-    .col-print-final { width: 70px; text-align: right; font-weight: bold; }
-
-    .fw-bold { font-weight: bold !important; }
-    .no-print { display: none !important; }
 }
 
     /* --- PADRONIZAÇÃO VISUAL --- */
@@ -139,22 +94,7 @@
 </style>
 
 @php
-    /**
-     * MAPEAMENTO DINÂMICO DE ATRIBUTOS SCA
-     */
-    $scaAttributesMap = [
-        'eval_fragrance' => ['label' => __('Aroma'),      'short' => __('Aroma'),   'field' => 'fragrance_aroma'],
-        'eval_flavor'    => ['label' => __('Sabor'),      'short' => __('Sabor'),   'field' => 'flavor'],
-        'eval_aftertaste'=> ['label' => __('Retrogosto'), 'short' => __('Retro.'),  'field' => 'aftertaste'],
-        'eval_acidity'   => ['label' => __('Acidez'),     'short' => __('Acidez'),  'field' => 'acidity'],
-        'eval_body'      => ['label' => __('Corpo'),      'short' => __('Corpo'),   'field' => 'body'],
-        'eval_balance'   => ['label' => __('Equilíbrio'),  'short' => __('Equil.'),  'field' => 'balance'],
-        'eval_uniformity'=> ['label' => __('Uniformid.'), 'short' => __('Unif.'),   'field' => 'uniformity'],
-        'eval_clean_cup' => ['label' => __('Xícara Limpa'),    'short' => __('Xícara Limpa'), 'field' => 'clean_cup'],
-        'eval_sweetness' => ['label' => __('Doçura'),     'short' => __('Doçura'),  'field' => 'sweetness'],
-        'eval_overall'   => ['label' => __('Geral'),      'short' => __('Geral'),   'field' => 'overall'],
-        'eval_defects'   => ['label' => __('Defeitos'),   'short' => __('Def.'),    'field' => 'defects'],
-    ];
+    $scaAttributesMap = \App\Support\CuppingReportAttributes::map();
 @endphp
 
 <div class="fade-in px-3 pt-3">
@@ -631,56 +571,7 @@
     @include('reports.print-header', ['reportTitle' => __('Laudo Técnico de Qualidade')])
     @include('laboratory.partials.report_filters')
 
-    @foreach($sessions as $session)
-        @php
-            $printActiveAttributes = collect($scaAttributesMap)->filter(function($attr, $key) use ($session) {
-                return $session->profile->$key ?? false;
-            });
-        @endphp
-        <div class="print-session-wrapper" data-list-report-row="{{ $session->id }}">
-            <div class="print-session-header">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <span class="small fw-bold">{{ __('MESA #') }}{{ $session->id }}</span>
-                        <h4 class="fw-bold mb-0">{{ $session->title }}</h4>
-                        <span class="small">{{ __('Protocolo:') }} {{ $session->profile->name }} | {{ __('Provadores:') }} {{ $session->participants_count }}</span>
-                    </div>
-                    <div class="text-end">
-                        <div class="text-uppercase fw-bold" style="font-size: 0.7rem;">{{ __('Status:') }} {{ __($session->status) }}</div>
-                        <div class="small">{{ __('Data:') }} {{ \App\Support\OperationalTime::local($session->started_at ?? $session->created_at)->format(__('d/m/Y H:i')) }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="print-cup-container">
-                <div class="print-cup-row fw-bold text-muted text-uppercase" style="border-bottom: 1.5pt solid #333; background: var(--q-surface, #f9f9f9);">
-                    <div class="col-print-pos">#</div>
-                    <div class="col-print-info">{{ __('Amostra / Xícara') }}</div>
-                    @foreach($printActiveAttributes as $attr)
-                        <div class="col-print-attr">{{ $attr['short'] }}</div>
-                    @endforeach
-                    <div class="col-print-final">SCA</div>
-                </div>
-
-                @foreach($session->items as $item)
-                    <div class="print-cup-row">
-                        <div class="col-print-pos">{{ $item->position }}</div>
-                        <div class="col-print-info">
-                            <span class="fw-bold d-block">{{ $item->nickname }}</span>
-                            <span class="text-muted" style="font-size: 6pt;">{{ $item->is_avulso ? __('Avulsa') : optional($item->sample)->name }}</span>
-                        </div>
-                        @foreach($printActiveAttributes as $key => $attr)
-                            <div class="col-print-attr">
-                                {{ number_format($item->evaluations->avg($attr['field']) ?? 0, 1) }}
-                            </div>
-                        @endforeach
-                        <div class="col-print-final">{{ number_format($item->evaluations->avg('final_score') ?? 0, 2) }}</div>
-                    </div>
-                @endforeach
-            </div>
-            <div class="print-session-footer"></div>
-        </div>
-    @endforeach
+    @include('laboratory.partials.report-tables')
 </div>
 
 {{-- MODAIS --}}

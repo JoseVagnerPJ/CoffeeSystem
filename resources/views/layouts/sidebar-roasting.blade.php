@@ -1,12 +1,5 @@
 <ul class="nav flex-column">
     <li>
-        <a class="nav-link sidebar-item {{ Request::is('/') ? 'active' : '' }}" href="{{ route('inicio') }}" title="{{ __('Início') }}">
-            <i class="bi bi-house-door sidebar-icon" aria-hidden="true"></i>
-            <span class="sidebar-label">{{ __('Início') }}</span>
-        </a>
-    </li>
-
-    <li>
         @php
             $hasModule = auth()->user()->mainCompany->mod_stock ?? false;
             $hasPerm = auth()->user()->hasPermission('green_coffee_view') || auth()->user()->hasPermission('green_coffee_full');
@@ -48,10 +41,10 @@
             $hasPerm = auth()->user()->hasPermission('roast_view') || auth()->user()->hasPermission('roast_full');
         @endphp
         <a href="{{ ($hasModule && $hasPerm) ? route('roasting.index') : 'javascript:void(0)' }}"
-           class="nav-link sidebar-item {{ Request::is('roasting*') ? 'active' : '' }}" title="{{ __('Torrefação') }}"
+           class="nav-link sidebar-item {{ Request::is('roasting*') ? 'active' : '' }}" title="{{ __('Gestão de Torras') }}"
            onclick="checkAccess(event, {{ $hasModule ? 'true' : 'false' }}, {{ $hasPerm ? 'true' : 'false' }})">
             <i class="bi bi-fire sidebar-icon" aria-hidden="true"></i>
-            <span class="sidebar-label">{{ __('Torrefação') }}</span>
+            <span class="sidebar-label">{{ __('Gestão de Torras') }}</span>
             @if(!$hasModule)
                 <i class="bi bi-lock-fill sidebar-lock text-danger" title="{{ __('Módulo não contratado') }}"></i>
             @elseif(!$hasPerm)

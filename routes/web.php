@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\CuppingController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\RoastController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\ReportController;
 use App\Http\Middleware\ActivateWorkModule;
 use App\Http\Middleware\RoastAccess;
 use App\Support\WorkModule;
@@ -52,6 +53,8 @@ Route::middleware(['auth', 'company.active'])->group(function () {
 
     Route::get('/', [DashboardController::class, 'index'])->name('inicio');
     Route::post('/modules/{module}', [DashboardController::class, 'selectModule'])->name('modules.select');
+    Route::get('/modules/{module}', [DashboardController::class, 'module'])->name('modules.show');
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/dashboard/movimentacao-data', [DashboardController::class, 'getMovimentacaoData'])->name('dashboard.movimentacao_data');
     Route::get('/dashboard/laboratorio-data', [DashboardController::class, 'getLaboratorioData'])->name('dashboard.laboratorio_data');
 

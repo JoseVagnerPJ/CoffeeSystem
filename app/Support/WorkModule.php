@@ -16,16 +16,21 @@ class WorkModule
         'ecommerce' => ['label' => 'E-commerce', 'icon' => 'bi-cart3'],
     ];
 
-    public static function current(Request $request): string
+    public static function current(Request $request): ?string
     {
         $module = $request->session()->get(self::sessionKey($request));
 
-        return isset(self::OPTIONS[$module]) ? $module : self::ROASTING;
+        return isset(self::OPTIONS[$module]) ? $module : null;
     }
 
     public static function activate(Request $request, string $module): void
     {
         $request->session()->put(self::sessionKey($request), $module);
+    }
+
+    public static function clear(Request $request): void
+    {
+        $request->session()->forget(self::sessionKey($request));
     }
 
     private static function sessionKey(Request $request): string

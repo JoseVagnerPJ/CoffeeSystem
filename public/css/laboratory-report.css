@@ -1,0 +1,37 @@
+.lab-report-session {
+    border: 1px solid var(--q-border, #dee2e6);
+    border-radius: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.lab-report-header {
+    padding: 0.75rem;
+    border-bottom: 1px solid var(--q-border, #dee2e6);
+}
+
+.lab-report-cups { font-size: 0.8rem; }
+.lab-report-cups td, .lab-report-cups th { text-align: center; }
+.lab-report-cups .lab-report-cup-name { text-align: start; overflow-wrap: anywhere; }
+.lab-report-cups thead th { text-transform: uppercase; }
+.lab-report-cups tbody tr:last-child > * { border-bottom: 0; }
+
+@media screen {
+    .lab-report-cups .lab-report-cup-name { min-width: 9rem; }
+}
+
+@media print {
+    .lab-report-session {
+        border: 1.2pt solid #333;
+        border-radius: 0;
+        break-inside: avoid;
+        margin-bottom: 10pt;
+    }
+    .lab-report-header {
+        padding: 7pt 9pt;
+        border-bottom: 1pt solid #333;
+        break-after: avoid;
+    }
+    .lab-report-cups { font-size: 7.5pt; }
+    .lab-report-cups td, .lab-report-cups th { padding: 3pt; }
+    .lab-report-cups .lab-report-cup-name { width: 20%; }
+}
