@@ -32,12 +32,12 @@
         <div class="sensory-single-row">
             @foreach($estoquePorPerfil as $item)
             @continue(!$item->sensoryProfile)
-            <div class="card profile-card border-0 shadow-sm" id="profile-{{ $item->sensory_profile_id }}" onclick="toggleProfileFilter({{ $item->sensory_profile_id }})" style="background-color: {{ $item->sensoryProfile->color_hex }}; min-width: 240px;">
-                <div class="glass-film p-2 d-flex flex-column justify-content-center h-100">
-                    <span class="fw-bold text-black text-uppercase" style="font-size: 1rem;">{{ $item->sensoryProfile->name }}</span>
+            <div class="card profile-card shadow-sm" id="profile-{{ $item->sensory_profile_id }}" onclick="toggleProfileFilter({{ $item->sensory_profile_id }})" style="--profile-color: {{ $item->sensoryProfile->color_hex ?: '#6c757d' }};">
+                <div class="p-2 d-flex flex-column justify-content-center h-100">
+                    <span class="fw-bold text-uppercase">{{ $item->sensoryProfile->name }}</span>
                     <div class="d-flex justify-content-between align-items-end mt-1">
-                        <h4 class="fw-bold mb-0 text-black">{{ \App\Support\LocalizedNumber::format($item->total_kg, 1) }}<small class="small">kg</small></h4>
-                        <span class="fw-bold text-black small">{{ $item->total_sacas }} {{ __('SACAS') }}</span>
+                        <h4 class="fw-bold mb-0">{{ \App\Support\LocalizedNumber::format($item->total_kg, 1) }}<small class="small"> kg</small></h4>
+                        <span class="fw-bold small">{{ $item->total_sacas }} {{ __('SACAS') }}</span>
                     </div>
                 </div>
             </div>
@@ -101,11 +101,17 @@
 <style>
     .sensory-scroll-container { overflow-x: auto; padding-bottom: 10px; }
     .sensory-single-row { display: flex; gap: 12px; height: 90px; }
-    .profile-card { cursor: pointer; border-radius: 12px; overflow: hidden; transition: transform 0.2s; flex-shrink: 0; }
-    .glass-film { background: rgba(255, 255, 255, 0.2); width: 100%; height: 100%; }
-    .active-filter { box-shadow: 0 0 0 4px #3d2b1f !important; transform: scale(1.03); z-index: 5; }
-    .inactive-filter { opacity: 0.4; filter: grayscale(0.7); }
-    .text-black { color: var(--q-ink, #000) !important; }
+    .profile-card {
+        cursor: pointer;
+        border-radius: 12px;
+        min-width: 240px;
+        flex-shrink: 0;
+        color: var(--q-ink, var(--bs-body-color));
+        background: var(--q-muted-surface, var(--bs-body-bg));
+        border: 1px solid var(--q-border, var(--bs-border-color));
+        border-inline-start: 5px solid var(--profile-color);
+    }
+    .profile-card.active-filter { outline: 2px solid var(--q-coffee-accent, #8c694b); outline-offset: -3px; }
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -245,7 +251,6 @@
         activeProfileId = (activeProfileId === id) ? null : id;
         document.querySelectorAll('.profile-card').forEach(c => {
             c.classList.toggle('active-filter', activeProfileId === parseInt(c.id.split('-')[1]));
-            c.classList.toggle('inactive-filter', activeProfileId !== null && activeProfileId !== parseInt(c.id.split('-')[1]));
         });
         refreshAllData();
     }
@@ -280,7 +285,8 @@
                 datasets: [{
                     data: {{ \Illuminate\Support\Js::from($estoquePorPerfil->pluck('total_kg')) }},
                     backgroundColor: {{ \Illuminate\Support\Js::from($estoquePorPerfil->map(fn ($item) => $item->sensoryProfile?->color_hex ?? '#6c757d')) }},
-                    borderRadius: 5
+                    borderRadius: 5,
+                    minBarLength: 3
                 }]
             },
             options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false } }}

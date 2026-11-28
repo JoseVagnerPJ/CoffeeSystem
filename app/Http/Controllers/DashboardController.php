@@ -24,7 +24,8 @@ class DashboardController extends Controller
         
         $estoquePorPerfil = GreenCoffeeLot::without(['attachments', 'locations'])
             ->select('sensory_profile_id')
-            ->selectRaw('SUM(total_weight) as total_kg, SUM(quantity_bags) as total_sacas')
+            ->selectRaw('SUM(total_weight) as total_kg')
+            ->selectRaw('SUM(CASE WHEN total_weight > 0 THEN quantity_bags ELSE 0 END) as total_sacas')
             ->groupBy('sensory_profile_id')
             ->orderBy('sensory_profile_id')
             ->get();
