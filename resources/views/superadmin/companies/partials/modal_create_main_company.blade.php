@@ -8,7 +8,7 @@
                 <button type="button" class="btn-close me-2" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
-            <form action="{{ route('master.companies.store') }}" method="POST" enctype="multipart/form-data" autocomplete="off" data-company-form class="d-flex flex-column overflow-hidden">
+            <form action="{{ route('master.companies.store', [], false) }}" method="POST" enctype="multipart/form-data" autocomplete="off" data-company-form class="d-flex flex-column overflow-hidden">
                 @csrf
                 <div class="modal-body px-4">
                     <div class="alert alert-danger d-none" role="alert" tabindex="-1" data-company-errors></div>

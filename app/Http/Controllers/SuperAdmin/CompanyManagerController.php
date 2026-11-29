@@ -95,7 +95,7 @@ class CompanyManagerController extends Controller
             
             $modulesActive = array_values(array_filter(
                 array_keys(WorkModule::OPTIONS + WorkModule::ROASTING_SUBMODULES),
-                fn ($key) => $company->getAttribute('mod_' . $key)
+                fn ($key) => WorkModule::isEnabled($company, $key)
             ));
 
             return response()->json([
@@ -170,10 +170,12 @@ class CompanyManagerController extends Controller
             $modules[$flag] = $request->boolean($field, $default);
         }
 
-        if (!$modules['mod_roasting'] && ($modules['mod_stock'] || $modules['mod_roast'])) {
-            throw ValidationException::withMessages([
-                'modules' => __('Para desativar a Torrefação, desmarque também Estoque Verde e Gestão de Torras.'),
-            ]);
+        if (!$modules['mod_roasting']) {
+            foreach (array_keys(WorkModule::ROASTING_SUBMODULES) as $key) {
+                $modules['mod_' . $key] = false;
+            }
+
+            return $modules;
         }
 
         $keepsPreviousPair = $company
@@ -193,7 +195,7 @@ class CompanyManagerController extends Controller
         $request->session()->flash('success', $message);
 
         return $request->expectsJson()
-            ? response()->json(['redirect' => route('master.companies.index')])
+            ? response()->json(['redirect' => route('master.companies.index', [], false)])
             : back();
     }
 

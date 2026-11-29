@@ -172,7 +172,7 @@
 <script>
 async function loadAndOpenViewModal(id) {
     try {
-        let url = "{{ route('master.companies.json', ':id') }}".replace(':id', id);
+        const url = "{{ route('master.companies.json', ':id', false) }}".replace(':id', id);
         const response = await fetch(url, {
             headers: {
                 'Accept': 'application/json',
@@ -193,7 +193,7 @@ function openViewModal(data) {
     form.reset();
     form.querySelector('[data-company-errors]').classList.add('d-none');
     disableEditMode();
-    const baseUrl = "{{ route('master.companies.update', ':id') }}";
+    const baseUrl = "{{ route('master.companies.update', ':id', false) }}";
     form.action = baseUrl.replace(':id', data.id);
     document.getElementById('viewCompanyNameTitle').innerText = data.name;
     document.getElementById('viewNameInput').value = data.name;
@@ -217,6 +217,7 @@ function openViewModal(data) {
     form.querySelectorAll('[data-module]').forEach(input => {
         input.checked = data.modules_active.includes(input.dataset.module);
     });
+    syncRoastingSubmodules(form);
 
     const historyBody = document.getElementById('viewPaymentHistory');
     historyBody.innerHTML = '';
@@ -272,12 +273,28 @@ function disableEditMode() {
     document.querySelectorAll('.edit-field').forEach(el => el.classList.add('d-none'));
 }
 
+function syncRoastingSubmodules(form, parentChanged = false) {
+    const roasting = form.querySelector('[data-module="roasting"]');
+    const submodules = form.querySelector('[data-roasting-submodules]');
+
+    submodules.disabled = !roasting.checked;
+    if (parentChanged || !roasting.checked) {
+        submodules.querySelectorAll('[data-module]').forEach(input => {
+            input.checked = roasting.checked;
+        });
+    }
+}
+
 document.querySelectorAll('[data-company-form]').forEach(form => {
     const warning = form.querySelector('[data-company-errors]');
     const submit = form.querySelector('button[type="submit"]');
     const saveError = @json(__('Não foi possível salvar a empresa.'));
 
-    form.closest('.modal').addEventListener('show.bs.modal', () => warning.classList.add('d-none'));
+    form.querySelector('[data-module="roasting"]').addEventListener('change', () => syncRoastingSubmodules(form, true));
+    form.closest('.modal').addEventListener('show.bs.modal', () => {
+        warning.classList.add('d-none');
+        syncRoastingSubmodules(form);
+    });
     form.addEventListener('submit', async event => {
         event.preventDefault();
         if (submit.disabled) return;
@@ -302,12 +319,21 @@ document.querySelectorAll('[data-company-form]').forEach(form => {
                 body: new FormData(form),
                 headers: { Accept: 'application/json' }
             });
-            const result = await response.json();
             if (response.status === 422) {
+                const result = await response.json();
                 showErrors(Object.values(result.errors).flat());
                 return;
             }
-            if (!response.ok || !result.redirect) {
+            if (response.status === 419) {
+                showErrors([@json(__('Sua sessão expirou. Atualize a página e tente salvar novamente.'))]);
+                return;
+            }
+            if (!response.ok) {
+                showErrors([`${saveError} (HTTP ${response.status})`]);
+                return;
+            }
+            const result = await response.json();
+            if (!result.redirect) {
                 showErrors([saveError]);
                 return;
             }

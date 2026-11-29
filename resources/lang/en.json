@@ -1312,7 +1312,8 @@
     "Benefício não informado": "Processing unspecified",
     "{1} :count talhão|[0,*] :count talhões": "{1} :count plot|[0,*] :count plots",
     "Trocar fazenda": "Switch farm",
-    "Para desativar a Torrefação, desmarque também Estoque Verde e Gestão de Torras.": "To disable the Roastery, also turn off Green Coffee Stock and Roast Management.",
+    "Submódulos da Torrefação": "Roastery submodules",
+    "Sua sessão expirou. Atualize a página e tente salvar novamente.": "Your session has expired. Reload the page and try saving again.",
     "Estoque Verde e Gestão de Torras devem ser ativados ou desativados juntos.": "Green Coffee Stock and Roast Management must be enabled or disabled together.",
     "Não foi possível salvar a empresa.": "The company could not be saved.",
     "É uma cooperativa?": "Is it a cooperative?"

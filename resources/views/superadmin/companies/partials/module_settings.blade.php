@@ -13,12 +13,13 @@
         @include('superadmin.companies.partials.module_switch', [
             'key' => $roasting, 'option' => $workspaces[$roasting], 'checked' => !$readOnly,
         ])
-        <div class="border-start ps-3 ms-2 mt-2 d-flex flex-column gap-2">
+        <fieldset class="border-start ps-3 ms-2 mt-2 d-flex flex-column gap-2" data-roasting-submodules
+                  aria-label="{{ __('Submódulos da Torrefação') }}">
             @foreach($options as $key => $option)
                 @include('superadmin.companies.partials.module_switch', ['checked' => !$readOnly])
             @endforeach
             <p class="form-text mt-0 mb-0">{{ __('Estoque Verde e Gestão de Torras devem ser ativados ou desativados juntos.') }}</p>
-        </div>
+        </fieldset>
     </div>
 
     <div class="row g-2">

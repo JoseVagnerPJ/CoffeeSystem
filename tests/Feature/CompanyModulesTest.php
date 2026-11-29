@@ -28,12 +28,7 @@ class CompanyModulesTest extends TestCase
         $this->assertSame('Empresa de teste', $company->fresh()->name);
         $this->assertTrue($company->fresh()->mod_stock);
         $this->putJson($update, [
-            'name' => $company->name, 'module_roasting' => '0', 'module_stock' => '1', 'module_roast' => '1',
-        ])
-            ->assertStatus(422)->assertJsonValidationErrors('modules');
-
-        $this->putJson($update, [
-            'name' => $company->name, 'module_roasting' => '0', 'module_stock' => '0', 'module_roast' => '0', 'module_lab' => '1',
+            'name' => $company->name, 'module_roasting' => '0', 'module_stock' => '1', 'module_roast' => '1', 'module_lab' => '1',
             'module_farms' => '0', 'module_warehouse' => '0', 'module_emporium' => '0', 'module_ecommerce' => '0',
         ])->assertOk();
         $this->getJson(route('master.companies.json', $company->id))
@@ -48,6 +43,35 @@ class CompanyModulesTest extends TestCase
             ->assertDontSee('sidebar-module-roasting')->assertDontSee('sidebar-module-farms')
             ->assertSessionHas('work_module.' . $company->id, 'lab');
         $this->getJson('/api/cupping/sessions')->assertOk();
+    }
+
+    public function test_master_hides_inactive_roasting_submodules_and_can_save_all_modules_active(): void
+    {
+        $admin = $this->user('99999999999999', ['dev_access' => true]);
+        $company = $admin->mainCompany;
+        $company->update(['mod_roasting' => false, 'mod_stock' => true, 'mod_roast' => true, 'mod_lab' => true]);
+        $this->actingAs($admin);
+
+        $details = route('master.companies.json', $company->id);
+        $this->getJson($details)->assertOk()->assertJsonPath('modules_active', ['lab', 'farms', 'warehouse', 'emporium', 'ecommerce']);
+
+        $update = route('master.companies.update', $company->id);
+        $payload = [
+            '_method' => 'PUT', 'name' => $company->name, 'is_cooperative' => '0',
+            'module_roasting' => '1', 'module_stock' => '1', 'module_roast' => '1', 'module_lab' => '1',
+            'module_farms' => '1', 'module_warehouse' => '1', 'module_emporium' => '1', 'module_ecommerce' => '1',
+        ];
+        $this->post($update, $payload, ['Accept' => 'application/json'])
+            ->assertOk()->assertJsonPath('redirect', route('master.companies.index', [], false));
+        $this->getJson($details)->assertOk()
+            ->assertJsonPath('modules_active', ['roasting', 'lab', 'farms', 'warehouse', 'emporium', 'ecommerce', 'stock', 'roast']);
+
+        $payload['module_roasting'] = '0';
+        unset($payload['module_stock'], $payload['module_roast']);
+        $this->post($update, $payload, ['Accept' => 'application/json'])->assertOk();
+        $this->assertDatabaseHas('main_companies', [
+            'id' => $company->id, 'mod_roasting' => false, 'mod_stock' => false, 'mod_roast' => false, 'mod_lab' => true,
+        ]);
     }
 
     public function test_disabled_modules_are_hidden_and_cannot_be_reopened_by_url(): void
