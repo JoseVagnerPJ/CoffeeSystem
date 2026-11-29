@@ -1,5 +1,5 @@
 <div class="modal fade" id="modalCreateCompany" tabindex="-1" aria-labelledby="modalCreateCompanyLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow" style="border-radius: 15px;">
             <div class="modal-header border-0 ps-4 pt-4">
                 <h5 class="modal-title fw-bold" id="modalCreateCompanyLabel" style="color: var(--q-coffee-ink, var(--coffee-brown));">
@@ -8,9 +8,10 @@
                 <button type="button" class="btn-close me-2" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
-            <form action="{{ route('master.companies.store') }}" method="POST" enctype="multipart/form-data" autocomplete="off">
+            <form action="{{ route('master.companies.store') }}" method="POST" enctype="multipart/form-data" autocomplete="off" data-company-form class="d-flex flex-column overflow-hidden">
                 @csrf
                 <div class="modal-body px-4">
+                    <div class="alert alert-danger d-none" role="alert" tabindex="-1" data-company-errors></div>
                     {{-- RAZÃO SOCIAL --}}
                     <div class="mb-3">
                         <label for="name" class="form-label small fw-bold">{{ __('Razão Social / Nome Fantasia') }} <span class="text-danger">*</span></label>
@@ -25,6 +26,8 @@
                         <div class="form-text small">{{ __('Apenas números ou com máscara.') }}</div>
                     </div>
 
+                    @include('superadmin.companies.partials.cooperative_field', ['id' => 'createCompanyCooperative', 'readOnly' => false])
+
                     {{-- LOGO --}}
                     <div class="mb-4">
                         <label for="logo" class="form-label small fw-bold">{{ __('Logo da Empresa') }}</label>
@@ -36,31 +39,7 @@
 
                     <hr class="opacity-10 my-4">
 
-                    {{-- MÓDULOS HABILITADOS --}}
-                    <label class="form-label small fw-bold mb-3 d-flex align-items-center" style="color: var(--q-coffee-ink, var(--coffee-brown));">
-                        <i class="bi bi-cpu-fill me-2 text-primary"></i> {{ __('Módulos Iniciais Contratados') }}
-                    </label>
-                    
-                    <div class="row g-3">
-                        <div class="col-6">
-                            <div class="form-check form-switch p-2 border rounded shadow-xs bg-white ms-0 ps-5">
-                                <input class="form-check-input" type="checkbox" role="switch" id="mod_lab" name="module_lab" checked>
-                                <label class="form-check-label small fw-medium" for="mod_lab">{{ __('Laboratório') }}</label>
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <div class="form-check form-switch p-2 border rounded shadow-xs bg-white ms-0 ps-5">
-                                <input class="form-check-input" type="checkbox" role="switch" id="mod_stock" name="module_stock" checked>
-                                <label class="form-check-label small fw-medium" for="mod_stock">{{ __('Estoque Verde') }}</label>
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <div class="form-check form-switch p-2 border rounded shadow-xs bg-white ms-0 ps-5">
-                                <input class="form-check-input" type="checkbox" role="switch" id="mod_roast" name="module_roast">
-                                <label class="form-check-label small fw-medium" for="mod_roast">{{ __('Torrefação') }}</label>
-                            </div>
-                        </div>
-                    </div>
+                    @include('superadmin.companies.partials.module_settings', ['prefix' => 'create', 'readOnly' => false])
 
                     {{-- AVISO SOBRE USUÁRIO --}}
                     <div class="mt-4 p-2 bg-warning bg-opacity-10 border border-warning border-opacity-25 rounded text-center">

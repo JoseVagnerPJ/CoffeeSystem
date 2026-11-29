@@ -8,13 +8,14 @@ class AnalyticsAccess
 {
     public static function allows(User $user, string $area): bool
     {
-        [$module, $permission] = match ($area) {
-            'stock', 'movements' => ['mod_stock', 'green_coffee'],
-            'laboratory' => ['mod_lab', 'lab'],
-            'roasting' => ['mod_roast', 'roast'],
+        $module = match ($area) {
+            'stock', 'movements' => 'stock',
+            'laboratory' => WorkModule::LABORATORY,
+            'roasting' => 'roast',
         };
+        $permission = $module === WorkModule::LABORATORY ? 'lab' : WorkModule::ROASTING_SUBMODULES[$module]['permission'];
 
-        return (bool) $user->mainCompany?->$module
+        return WorkModule::isEnabled($user->mainCompany, $module)
             && ($user->hasPermission($permission . '_view') || $user->hasPermission($permission . '_full'));
     }
 }

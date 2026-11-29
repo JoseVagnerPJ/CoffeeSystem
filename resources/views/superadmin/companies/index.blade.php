@@ -18,6 +18,16 @@
         </div>
     @endif
 
+    @if($errors->any())
+        <div class="alert alert-danger" role="alert">
+            <ul class="mb-0">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     {{-- Cabeçalho com Título e Botão de Ação --}}
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
@@ -179,11 +189,15 @@ async function loadAndOpenViewModal(id) {
 }
 
 function openViewModal(data) {
+    const form = document.getElementById('formUpdateCompany');
+    form.reset();
+    form.querySelector('[data-company-errors]').classList.add('d-none');
     disableEditMode();
     const baseUrl = "{{ route('master.companies.update', ':id') }}";
-    document.getElementById('formUpdateCompany').action = baseUrl.replace(':id', data.id);
+    form.action = baseUrl.replace(':id', data.id);
     document.getElementById('viewCompanyNameTitle').innerText = data.name;
     document.getElementById('viewNameInput').value = data.name;
+    document.getElementById('viewCompanyCooperative').value = data.is_cooperative ? '1' : '0';
     document.getElementById('viewId').innerText = `#${String(data.id).padStart(2, '0')}`;
     document.getElementById('viewCnpj').innerText = data.cnpj;
     
@@ -200,10 +214,8 @@ function openViewModal(data) {
         icon.style.display = 'block';
     }
 
-    const modules = ['lab', 'stock', 'roast', 'production'];
-    modules.forEach(m => {
-        const el = document.getElementById('view_mod_' + m);
-        if(el) el.checked = data.modules_active.includes(m);
+    form.querySelectorAll('[data-module]').forEach(input => {
+        input.checked = data.modules_active.includes(input.dataset.module);
     });
 
     const historyBody = document.getElementById('viewPaymentHistory');
@@ -242,7 +254,7 @@ function previewImage(input) {
 function enableEditMode() {
     document.getElementById('viewNameInput').readOnly = false;
     document.getElementById('viewNameInput').classList.replace('bg-light', 'bg-white');
-    document.querySelectorAll('.module-switch').forEach(el => el.disabled = false);
+    document.querySelectorAll('#formUpdateCompany [data-module], #viewCompanyCooperative').forEach(el => el.disabled = false);
     document.getElementById('btnEditCompany').classList.add('d-none');
     document.getElementById('btnSaveCompany').classList.remove('d-none');
     document.querySelectorAll('.edit-field').forEach(el => el.classList.remove('d-none'));
@@ -254,10 +266,58 @@ function disableEditMode() {
         nameInput.readOnly = true;
         nameInput.classList.replace('bg-white', 'bg-light');
     }
-    document.querySelectorAll('.module-switch').forEach(el => el.disabled = true);
+    document.querySelectorAll('#formUpdateCompany [data-module], #viewCompanyCooperative').forEach(el => el.disabled = true);
     document.getElementById('btnEditCompany').classList.remove('d-none');
     document.getElementById('btnSaveCompany').classList.add('d-none');
     document.querySelectorAll('.edit-field').forEach(el => el.classList.add('d-none'));
 }
+
+document.querySelectorAll('[data-company-form]').forEach(form => {
+    const warning = form.querySelector('[data-company-errors]');
+    const submit = form.querySelector('button[type="submit"]');
+    const saveError = @json(__('Não foi possível salvar a empresa.'));
+
+    form.closest('.modal').addEventListener('show.bs.modal', () => warning.classList.add('d-none'));
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+
+        warning.classList.add('d-none');
+        submit.disabled = true;
+
+        function showErrors(messages) {
+            const items = messages.map(message => {
+                const item = document.createElement('div');
+                item.textContent = message;
+                return item;
+            });
+            warning.replaceChildren(...items);
+            warning.classList.remove('d-none');
+            warning.focus();
+        }
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: { Accept: 'application/json' }
+            });
+            const result = await response.json();
+            if (response.status === 422) {
+                showErrors(Object.values(result.errors).flat());
+                return;
+            }
+            if (!response.ok || !result.redirect) {
+                showErrors([saveError]);
+                return;
+            }
+            window.location.assign(result.redirect);
+        } catch {
+            showErrors([saveError]);
+        } finally {
+            submit.disabled = false;
+        }
+    });
+});
 </script>
 @endpush

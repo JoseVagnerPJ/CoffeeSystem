@@ -4,7 +4,9 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CuppingController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\RoastController;
+use App\Http\Middleware\RequireCompanyModule;
 use App\Http\Middleware\RoastAccess;
+use App\Support\WorkModule;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -22,7 +24,7 @@ Route::middleware(['auth:sanctum', 'company.active'])->group(function () {
     | MÓDULO: LABORATÓRIO (Q-App / Q-Taster)
     |----------------------------------------------------------------------
     */
-    Route::middleware('can:lab_view,lab_full')->group(function () {
+    Route::middleware([RequireCompanyModule::class . ':' . WorkModule::LABORATORY, 'can:lab_view,lab_full'])->group(function () {
         
         Route::get('/cupping/sessions', [CuppingController::class, 'index']);
         Route::get('/cupping/sessions/{id}', [CuppingController::class, 'show']);

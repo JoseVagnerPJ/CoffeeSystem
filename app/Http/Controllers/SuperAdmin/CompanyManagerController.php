@@ -7,9 +7,12 @@ use App\Models\MainCompany;
 use App\Models\User;
 use App\Models\Profile;
 use App\Models\CompanyPayment;
+use App\Support\WorkModule;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Hash; 
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 class CompanyManagerController extends Controller
@@ -35,23 +38,23 @@ class CompanyManagerController extends Controller
             'name' => 'required|string|max:255',
             'cnpj' => 'required|unique:main_companies,cnpj',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'is_cooperative' => 'sometimes|boolean',
         ], [
             'cnpj.unique' => __('Este CNPJ já está cadastrado.')
         ]);
+        $modules = $this->validateModules($request);
 
         $company = new MainCompany();
         $company->name = $request->name;
         $company->cnpj = $cnpjLimpo;
         $company->is_active = true;
+        $company->is_cooperative = $request->boolean('is_cooperative');
 
         if ($request->hasFile('logo')) {
             $company->logo = $request->file('logo')->store('logos', 'public');
         }
 
-        $company->mod_lab = $request->has('module_lab');
-        $company->mod_stock = $request->has('module_stock');
-        $company->mod_roast = $request->has('module_roast');
-        $company->save();
+        $company->fill($modules)->save();
 
         $profile = \App\Models\Profile::firstOrCreate(
             ['main_company_id' => $company->id, 'name' => 'Desenvolvedor'],
@@ -77,7 +80,7 @@ class CompanyManagerController extends Controller
             ]
         );
 
-        return back()->with('success', __('Empresa, Perfil Master e Usuário configurados com sucesso!'));
+        return $this->saved($request, __('Empresa, Perfil Master e Usuário configurados com sucesso!'));
     }
 
     /**
@@ -90,16 +93,17 @@ class CompanyManagerController extends Controller
                 $query->latest('payment_date')->take(10); 
             }])->withCount('users')->findOrFail($id);
             
-            $modulesActive = [];
-            if ($company->mod_lab) $modulesActive[] = 'lab';
-            if ($company->mod_stock) $modulesActive[] = 'stock';
-            if ($company->mod_roast) $modulesActive[] = 'roast';
+            $modulesActive = array_values(array_filter(
+                array_keys(WorkModule::OPTIONS + WorkModule::ROASTING_SUBMODULES),
+                fn ($key) => $company->getAttribute('mod_' . $key)
+            ));
 
             return response()->json([
                 'id' => $company->id,
                 'name' => $company->name,
                 'cnpj' => preg_replace("/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/", "$1.$2.$3/$4-$5", $company->cnpj),
                 'logo' => $company->logo,
+                'is_cooperative' => $company->is_cooperative,
                 'created_at' => \App\Support\OperationalTime::local($company->created_at)->format(__('d/m/Y H:i:s')),
                 'modules_active' => $modulesActive,
                 'payments' => $company->payments->map(function($p) {
@@ -119,29 +123,78 @@ class CompanyManagerController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $company = MainCompany::findOrFail($id);
-
         $request->validate([
             'name' => 'required|string|max:255',
             'logo' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+            'is_cooperative' => 'sometimes|boolean',
         ]);
 
-        $company->name = $request->name;
-        
-        $company->mod_lab = $request->has('module_lab');
-        $company->mod_stock = $request->has('module_stock');
-        $company->mod_roast = $request->has('module_roast');
+        [$company, $previousLogo] = DB::transaction(function () use ($request, $id) {
+            $company = MainCompany::lockForUpdate()->findOrFail($id);
+            $company->fill($this->validateModules($request, $company));
+            $company->name = $request->name;
+            $company->is_cooperative = $request->boolean('is_cooperative', $company->is_cooperative);
 
-        if ($request->hasFile('logo')) {
-            if ($company->logo) {
-                \Storage::disk('public')->delete($company->logo);
+            $previousLogo = null;
+            if ($request->hasFile('logo')) {
+                $previousLogo = $company->logo;
+                $company->logo = $request->file('logo')->store('logos', 'public');
             }
-            $company->logo = $request->file('logo')->store('logos', 'public');
+            $company->save();
+
+            return [$company, $previousLogo];
+        });
+
+        if ($previousLogo) {
+            Storage::disk('public')->delete($previousLogo);
         }
 
-        $company->save();
+        return $this->saved($request, __('Empresa :name atualizada!', ['name' => $company->name]));
+    }
 
-        return back()->with('success', __('Empresa :name atualizada!', ['name' => $company->name]));
+    private function validateModules(Request $request, ?MainCompany $company = null): array
+    {
+        $keys = array_keys(WorkModule::OPTIONS + WorkModule::ROASTING_SUBMODULES);
+        $rules = [];
+        foreach ($keys as $key) {
+            $rules['module_' . $key] = 'sometimes|required|in:0,1,on,off';
+        }
+        $request->validate($rules);
+
+        $modules = [];
+        foreach ($keys as $key) {
+            $field = 'module_' . $key;
+            $flag = 'mod_' . $key;
+            $default = isset(WorkModule::OPTIONS[$key])
+                && ($company?->getAttribute($flag) ?? ($key !== WorkModule::LABORATORY));
+            $modules[$flag] = $request->boolean($field, $default);
+        }
+
+        if (!$modules['mod_roasting'] && ($modules['mod_stock'] || $modules['mod_roast'])) {
+            throw ValidationException::withMessages([
+                'modules' => __('Para desativar a Torrefação, desmarque também Estoque Verde e Gestão de Torras.'),
+            ]);
+        }
+
+        $keepsPreviousPair = $company
+            && $modules['mod_stock'] === $company->mod_stock
+            && $modules['mod_roast'] === $company->mod_roast;
+        if ($modules['mod_stock'] !== $modules['mod_roast'] && !$keepsPreviousPair) {
+            throw ValidationException::withMessages([
+                'modules' => __('Estoque Verde e Gestão de Torras devem ser ativados ou desativados juntos.'),
+            ]);
+        }
+
+        return $modules;
+    }
+
+    private function saved(Request $request, string $message)
+    {
+        $request->session()->flash('success', $message);
+
+        return $request->expectsJson()
+            ? response()->json(['redirect' => route('master.companies.index')])
+            : back();
     }
 
     /**

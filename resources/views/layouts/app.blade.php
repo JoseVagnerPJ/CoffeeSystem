@@ -338,6 +338,12 @@
                 <div class="flex-grow-1">
                     @php
                         $workModule = \App\Support\WorkModule::current(request());
+                        $sidebarCompany = Auth::user()->mainCompany;
+                        $sidebarModules = array_filter(
+                            \App\Support\WorkModule::OPTIONS,
+                            fn ($key) => \App\Support\WorkModule::isEnabled($sidebarCompany, $key),
+                            ARRAY_FILTER_USE_KEY
+                        );
                     @endphp
                     <ul class="nav flex-column mb-2">
                         <li>
@@ -348,12 +354,13 @@
                             </a>
                         </li>
                     </ul>
+                    @if($sidebarModules)
                     <section class="sidebar-modules" aria-labelledby="sidebarModulesHeading">
                         <div id="sidebarModulesHeading" class="sidebar-heading">
                             <span class="sidebar-label">{{ __('Módulos') }}</span>
                         </div>
                         <ul class="list-unstyled d-flex flex-column gap-1 mb-0">
-                            @foreach(\App\Support\WorkModule::OPTIONS as $moduleKey => $moduleOption)
+                            @foreach($sidebarModules as $moduleKey => $moduleOption)
                                 @php
                                     $isActiveModule = $workModule === $moduleKey;
                                 @endphp
@@ -375,6 +382,37 @@
                                             @if($isActiveModule)
                                                 @if($moduleKey === \App\Support\WorkModule::ROASTING)
                                                     @include('layouts.sidebar-roasting')
+                                                @elseif($moduleKey === \App\Support\WorkModule::LABORATORY)
+                                                    @php
+                                                        $canCupping = \App\Support\AnalyticsAccess::allows(Auth::user(), 'laboratory');
+                                                        $onCupping = request()->routeIs('laboratorio');
+                                                    @endphp
+                                                    <ul class="nav flex-column">
+                                                        <li>
+                                                            <a href="{{ $canCupping ? route('laboratorio') : 'javascript:void(0)' }}"
+                                                               class="nav-link sidebar-item {{ $onCupping ? 'active' : '' }}" title="{{ __('Cupping') }}"
+                                                               @if($onCupping) aria-current="page" @endif
+                                                               @unless($canCupping) onclick="checkAccess(event, true, false)" @endunless>
+                                                                <i class="bi bi-cup-hot sidebar-icon" aria-hidden="true"></i>
+                                                                <span class="sidebar-label">{{ __('Cupping') }}</span>
+                                                                @unless($canCupping)
+                                                                    <i class="bi bi-lock-fill sidebar-lock text-secondary" title="{{ __('Sem permissão') }}"></i>
+                                                                @endunless
+                                                            </a>
+                                                        </li>
+                                                    </ul>
+                                                @elseif($moduleKey === \App\Support\WorkModule::FARMS && (Auth::user()->hasPermission('farm_view') || Auth::user()->hasPermission('farm_full')))
+                                                    <ul class="nav flex-column">
+                                                        <li>
+                                                            <a href="{{ route('modules.show', $moduleKey) }}"
+                                                               class="nav-link sidebar-item {{ request()->routeIs('modules.show') ? 'active' : '' }}"
+                                                               @if(request()->routeIs('modules.show')) aria-current="page" @endif
+                                                               title="{{ __('Selecionar fazenda') }}">
+                                                                <i class="bi bi-grid sidebar-icon" aria-hidden="true"></i>
+                                                                <span class="sidebar-label">{{ __('Selecionar fazenda') }}</span>
+                                                            </a>
+                                                        </li>
+                                                    </ul>
                                                 @else
                                                     <p class="sidebar-module-empty">{{ __('Sem opções disponíveis.') }}</p>
                                                 @endif
@@ -385,6 +423,7 @@
                             @endforeach
                         </ul>
                     </section>
+                    @endif
 
                     <div class="sidebar-heading"><span class="sidebar-label">{{ __('Gestão & Cadastros') }}</span></div>
                     <ul class="nav flex-column">
@@ -392,6 +431,7 @@
                             @php
                                 $u = auth()->user();
                                 $canReg = $u->hasPermission('supplier_view') || $u->hasPermission('supplier_full') || $u->hasPermission('sample_view') || $u->hasPermission('sample_full') || $u->hasPermission('machine_view') || $u->hasPermission('machine_full') || $u->hasPermission('sensory_view') || $u->hasPermission('sensory_full');
+                                $canReg = $canReg || (isset($sidebarModules[\App\Support\WorkModule::FARMS]) && ($u->hasPermission('farm_full') || $u->hasPermission('farm_view')));
                             @endphp
                             <a href="{{ $canReg ? route('registries.index') : 'javascript:void(0)' }}" class="nav-link sidebar-item {{ Request::is('registries*') ? 'active' : '' }}" title="{{ __('Cadastros') }}" onclick="if(!{{ $canReg ? 'true' : 'false' }}) alert({{ json_encode(__('Você não tem permissão!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                                 <i class="bi bi-people sidebar-icon" aria-hidden="true"></i>

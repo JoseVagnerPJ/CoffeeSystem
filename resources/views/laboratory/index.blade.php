@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', __('Laboratório de Qualidade'))
+@section('title', __('Cupping'))
 
 @section('content')
 @include('reports.print-styles')
@@ -114,7 +114,7 @@
     <div class="row g-3 align-items-start no-print">
         <div class="col-lg-8">
             <div class="op-block mb-2 py-2 shadow-sm d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Laboratório de Qualidade') }}</h2>
+                <h2 class="h5 fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ __('Cupping') }}</h2>
                 @include('components.list-report-button')
             </div>
             <div class="row g-2 mb-2">

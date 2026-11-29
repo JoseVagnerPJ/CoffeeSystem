@@ -8,6 +8,7 @@ use App\Models\CuppingVisitor;
 use App\Models\CuppingItem;
 use App\Models\Cup;
 use App\Models\Tag;
+use App\Support\WorkModule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 
@@ -18,7 +19,7 @@ class CuppingVisitorController extends Controller
      */
     public function landing($uuid)
     {
-        $session = CuppingSession::where('uuid', $uuid)->firstOrFail();
+        $session = $this->activeLaboratorySession($uuid);
 
         if ($session->status === 'finalizado') {
             return view('visitor.closed', compact('session'));
@@ -32,7 +33,7 @@ class CuppingVisitorController extends Controller
      */
     public function join(Request $request, $uuid)
     {
-        $session = CuppingSession::where('uuid', $uuid)->firstOrFail();
+        $session = $this->activeLaboratorySession($uuid);
 
         $request->validate([
             'name' => 'required|string|max:255',
@@ -60,9 +61,7 @@ class CuppingVisitorController extends Controller
      */
     public function evaluation($uuid)
     {
-        $session = CuppingSession::with(['items.sample.origin', 'profile'])
-            ->where('uuid', $uuid)
-            ->firstOrFail();
+        $session = $this->activeLaboratorySession($uuid)->load(['items.sample.origin', 'profile']);
 
         // A sessão do navegador identifica a inscrição criada na entrada pelo QR code.
         if (!Session::has('visitor_id')) {
@@ -80,7 +79,7 @@ class CuppingVisitorController extends Controller
      */
     public function submit(Request $request, $uuid)
     {
-        $session = CuppingSession::where('uuid', $uuid)->firstOrFail();
+        $session = $this->activeLaboratorySession($uuid);
         
         if (!Session::has('visitor_id')) {
             return response()->json(['error' => __('Sessão expirada')], 403);
@@ -150,7 +149,16 @@ class CuppingVisitorController extends Controller
      */
     public function success($uuid)
     {
+        $this->activeLaboratorySession($uuid);
         Session::forget(['visitor_id', 'visitor_name', 'visitor_cpf']);
         return view('visitor.success');
+    }
+
+    private function activeLaboratorySession(string $uuid): CuppingSession
+    {
+        $session = CuppingSession::with('mainCompany')->where('uuid', $uuid)->firstOrFail();
+        abort_unless(WorkModule::isEnabled($session->mainCompany, WorkModule::LABORATORY), 403);
+
+        return $session;
     }
 }

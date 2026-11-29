@@ -2,25 +2,51 @@
 
 namespace App\Support;
 
+use App\Models\MainCompany;
 use Illuminate\Http\Request;
 
 class WorkModule
 {
     public const ROASTING = 'roasting';
+    public const LABORATORY = 'lab';
+    public const FARMS = 'farms';
 
     public const OPTIONS = [
         self::ROASTING => ['label' => 'Torrefação', 'icon' => 'bi-fire'],
-        'farms' => ['label' => 'Fazendas', 'icon' => 'bi-tree'],
+        self::LABORATORY => ['label' => 'Laboratório', 'icon' => 'bi-clipboard-pulse'],
+        self::FARMS => ['label' => 'Fazendas', 'icon' => 'bi-tree'],
         'warehouse' => ['label' => 'Armazém', 'icon' => 'bi-building'],
         'emporium' => ['label' => 'Empório', 'icon' => 'bi-shop'],
         'ecommerce' => ['label' => 'E-commerce', 'icon' => 'bi-cart3'],
     ];
 
+    public const ROASTING_SUBMODULES = [
+        'stock' => ['label' => 'Estoque Verde', 'icon' => 'bi-box-seam', 'route' => 'estoque.index', 'path' => 'green-coffee*', 'permission' => 'green_coffee'],
+        'roast' => ['label' => 'Gestão de Torras', 'icon' => 'bi-fire', 'route' => 'roasting.index', 'path' => 'roasting*', 'permission' => 'roast'],
+    ];
+
+    public static function isEnabled(?MainCompany $company, string $module): bool
+    {
+        if (isset(self::OPTIONS[$module])) {
+            return (bool) $company?->getAttribute('mod_' . $module);
+        }
+
+        return isset(self::ROASTING_SUBMODULES[$module])
+            && $company?->mod_roasting
+            && $company->getAttribute('mod_' . $module);
+    }
+
     public static function current(Request $request): ?string
     {
         $module = $request->session()->get(self::sessionKey($request));
 
-        return isset(self::OPTIONS[$module]) ? $module : null;
+        if (isset(self::OPTIONS[$module]) && self::isEnabled($request->user()->mainCompany, $module)) {
+            return $module;
+        }
+
+        self::clear($request);
+
+        return null;
     }
 
     public static function activate(Request $request, string $module): void

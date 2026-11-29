@@ -1,56 +1,34 @@
-<ul class="nav flex-column">
-    <li>
-        @php
-            $hasModule = auth()->user()->mainCompany->mod_stock ?? false;
-            $hasPerm = auth()->user()->hasPermission('green_coffee_view') || auth()->user()->hasPermission('green_coffee_full');
-        @endphp
-        <a href="{{ ($hasModule && $hasPerm) ? route('estoque.index') : 'javascript:void(0)' }}"
-           class="nav-link sidebar-item {{ Request::is('green-coffee*') ? 'active' : '' }}" title="{{ __('Estoque Verde') }}"
-           onclick="checkAccess(event, {{ $hasModule ? 'true' : 'false' }}, {{ $hasPerm ? 'true' : 'false' }})">
-            <i class="bi bi-box-seam sidebar-icon" aria-hidden="true"></i>
-            <span class="sidebar-label">{{ __('Estoque Verde') }}</span>
-            @if(!$hasModule)
-                <i class="bi bi-lock-fill sidebar-lock text-danger" title="{{ __('Módulo não contratado') }}"></i>
-            @elseif(!$hasPerm)
-                <i class="bi bi-lock-fill sidebar-lock text-secondary" title="{{ __('Sem permissão') }}"></i>
-            @endif
-        </a>
-    </li>
+@php
+    $user = Auth::user();
+    $submodules = array_filter(
+        \App\Support\WorkModule::ROASTING_SUBMODULES,
+        fn ($key) => \App\Support\WorkModule::isEnabled($user->mainCompany, $key),
+        ARRAY_FILTER_USE_KEY
+    );
+@endphp
 
-    <li>
-        @php
-            $hasModule = auth()->user()->mainCompany->mod_lab ?? false;
-            $hasPerm = auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full');
-        @endphp
-        <a href="{{ ($hasModule && $hasPerm) ? route('laboratorio') : 'javascript:void(0)' }}"
-           class="nav-link sidebar-item {{ Request::is('laboratory*') ? 'active' : '' }}" title="{{ __('Laboratório') }}"
-           onclick="checkAccess(event, {{ $hasModule ? 'true' : 'false' }}, {{ $hasPerm ? 'true' : 'false' }})">
-            <i class="bi bi-clipboard-pulse sidebar-icon" aria-hidden="true"></i>
-            <span class="sidebar-label">{{ __('Laboratório') }}</span>
-            @if(!$hasModule)
-                <i class="bi bi-lock-fill sidebar-lock text-danger" title="{{ __('Módulo não contratado') }}"></i>
-            @elseif(!$hasPerm)
-                <i class="bi bi-lock-fill sidebar-lock text-secondary" title="{{ __('Sem permissão') }}"></i>
-            @endif
-        </a>
-    </li>
-
-    <li>
-        @php
-            $hasModule = auth()->user()->mainCompany->mod_roast ?? false;
-            $hasPerm = auth()->user()->hasPermission('roast_view') || auth()->user()->hasPermission('roast_full');
-        @endphp
-        <a href="{{ ($hasModule && $hasPerm) ? route('roasting.index') : 'javascript:void(0)' }}"
-           class="nav-link sidebar-item {{ Request::is('roasting*') ? 'active' : '' }}" title="{{ __('Gestão de Torras') }}"
-           onclick="checkAccess(event, {{ $hasModule ? 'true' : 'false' }}, {{ $hasPerm ? 'true' : 'false' }})">
-            <i class="bi bi-fire sidebar-icon" aria-hidden="true"></i>
-            <span class="sidebar-label">{{ __('Gestão de Torras') }}</span>
-            @if(!$hasModule)
-                <i class="bi bi-lock-fill sidebar-lock text-danger" title="{{ __('Módulo não contratado') }}"></i>
-            @elseif(!$hasPerm)
-                <i class="bi bi-lock-fill sidebar-lock text-secondary" title="{{ __('Sem permissão') }}"></i>
-            @endif
-        </a>
-    </li>
-
-</ul>
+@if($submodules)
+    <ul class="nav flex-column">
+        @foreach($submodules as $submodule)
+            @php
+                $permission = $submodule['permission'];
+                $hasPermission = $user->hasPermission($permission . '_view') || $user->hasPermission($permission . '_full');
+                $active = request()->is($submodule['path']);
+            @endphp
+            <li>
+                <a href="{{ $hasPermission ? route($submodule['route']) : 'javascript:void(0)' }}"
+                   class="nav-link sidebar-item {{ $active ? 'active' : '' }}" title="{{ __($submodule['label']) }}"
+                   @if($active) aria-current="page" @endif
+                   @unless($hasPermission) onclick="checkAccess(event, true, false)" @endunless>
+                    <i class="bi {{ $submodule['icon'] }} sidebar-icon" aria-hidden="true"></i>
+                    <span class="sidebar-label">{{ __($submodule['label']) }}</span>
+                    @unless($hasPermission)
+                        <i class="bi bi-lock-fill sidebar-lock text-secondary" title="{{ __('Sem permissão') }}"></i>
+                    @endunless
+                </a>
+            </li>
+        @endforeach
+    </ul>
+@else
+    <p class="sidebar-module-empty">{{ __('Sem opções disponíveis.') }}</p>
+@endif

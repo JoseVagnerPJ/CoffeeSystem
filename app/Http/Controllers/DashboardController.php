@@ -141,6 +141,7 @@ class DashboardController extends Controller
     public function selectModule(Request $request, string $module): RedirectResponse
     {
         abort_unless(isset(WorkModule::OPTIONS[$module]), 404);
+        abort_unless(WorkModule::isEnabled($request->user()->mainCompany, $module), 403);
         WorkModule::activate($request, $module);
 
         return redirect()->route('modules.show', $module);
@@ -149,13 +150,23 @@ class DashboardController extends Controller
     public function module(Request $request, string $module)
     {
         abort_unless(isset(WorkModule::OPTIONS[$module]), 404);
+        $user = $request->user();
+        abort_unless(WorkModule::isEnabled($user->mainCompany, $module), 403);
         WorkModule::activate($request, $module);
+        if ($module === WorkModule::FARMS && ($user->hasPermission('farm_full') || $user->hasPermission('farm_view'))) {
+            $farms = $user->mainCompany->farmUnits()->withCount('plots')->orderBy('name')->get();
+
+            return view('modules.farms.index', compact('farms'));
+        }
         if ($module === WorkModule::ROASTING) {
-            foreach (['stock' => 'estoque.index', 'roasting' => 'roasting.index', 'laboratory' => 'laboratorio'] as $area => $route) {
-                if (AnalyticsAccess::allows($request->user(), $area)) {
+            foreach (['stock' => 'estoque.index', 'roasting' => 'roasting.index'] as $area => $route) {
+                if (AnalyticsAccess::allows($user, $area)) {
                     return redirect()->route($route);
                 }
             }
+        }
+        if ($module === WorkModule::LABORATORY && AnalyticsAccess::allows($user, 'laboratory')) {
+            return redirect()->route('laboratorio');
         }
 
         return view('modules.empty', ['module' => WorkModule::OPTIONS[$module]]);

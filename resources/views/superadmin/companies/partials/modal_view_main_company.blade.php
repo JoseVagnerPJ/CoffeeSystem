@@ -1,17 +1,18 @@
-<div class="modal fade" id="modalViewCompany" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+<div class="modal fade" id="modalViewCompany" tabindex="-1" aria-labelledby="viewCompanyHeading" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow" style="border-radius: 15px;">
             <div class="modal-header border-0 ps-4 pt-4">
-                <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">
+                <h5 class="modal-title fw-bold" id="viewCompanyHeading" style="color: var(--q-coffee-ink, var(--coffee-brown));">
                     <i class="bi bi-eye me-2"></i> {{ __('Detalhes do Terminal:') }} <span id="viewCompanyNameTitle"></span>
                 </h5>
                 <button type="button" class="btn-close me-2" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <form id="formUpdateCompany" action="" method="POST" enctype="multipart/form-data">
+            <form id="formUpdateCompany" action="" method="POST" enctype="multipart/form-data" data-company-form class="d-flex flex-column overflow-hidden">
                 @csrf
                 @method('PUT')
                 <div class="modal-body px-4 pb-4">
+                    <div class="alert alert-danger d-none" role="alert" tabindex="-1" data-company-errors></div>
                     <div class="row g-0">
                         
                         {{-- COLUNA DA ESQUERDA --}}
@@ -55,29 +56,8 @@
                                        style="font-size: 1.1rem; color: var(--q-coffee-ink, var(--coffee-brown));" readonly>
                             </div>
 
-                            <div class="mb-4">
-                                <label class="form-label small fw-bold mb-3 text-primary">
-                                    <i class="bi bi-cpu-fill me-1"></i> {{ __('Módulos do Sistema') }}
-                                </label>
-                                <div class="row g-2">
-                                    @php 
-                                        $modules = [
-                                            'lab' => __('Laboratório'),
-                                            'stock' => __('Estoque Verde'),
-                                            'roast' => __('Torrefação'),
-                                        ]; 
-                                    @endphp
-                                    @foreach($modules as $key => $label)
-                                    <div class="col-6">
-                                        <div class="form-check form-switch p-2 border rounded-3 bg-white d-flex align-items-center justify-content-between shadow-xs">
-                                            <label class="form-check-label small fw-medium ms-2" for="view_mod_{{ $key }}">{{ $label }}</label>
-                                            <input class="form-check-input module-switch me-1" type="checkbox" role="switch" 
-                                                   id="view_mod_{{ $key }}" name="module_{{ $key }}" disabled>
-                                        </div>
-                                    </div>
-                                    @endforeach
-                                </div>
-                            </div>
+                            @include('superadmin.companies.partials.cooperative_field', ['id' => 'viewCompanyCooperative', 'readOnly' => true])
+                            @include('superadmin.companies.partials.module_settings', ['prefix' => 'edit', 'readOnly' => true])
 
                             <div class="mb-0">
                                 <label class="form-label small fw-bold mb-2 text-success">
@@ -115,86 +95,3 @@
         </div>
     </div>
 </div>
-
-<script>
-    function openViewModal(data) {
-        disableEditMode();
-        
-        document.getElementById('viewCompanyNameTitle').innerText = data.name;
-        document.getElementById('viewNameInput').value = data.name;
-        document.getElementById('viewId').innerText = `#${String(data.id).padStart(2, '0')}`;
-        document.getElementById('viewCnpj').innerText = data.cnpj;
-        
-        document.getElementById('viewCreatedAt').innerText = data.created_at;
-        
-        const img = document.getElementById('viewLogoPreview');
-        const icon = document.getElementById('viewLogoIcon');
-        
-        if (data.logo) {
-            img.src = '/storage/' + data.logo;
-            img.style.display = 'block';
-            icon.style.display = 'none';
-        } else {
-            img.style.display = 'none';
-            icon.style.display = 'block';
-        }
-
-        const modules = ['lab', 'stock', 'roast'];
-        modules.forEach(m => {
-            const el = document.getElementById('view_mod_' + m);
-            if(el) el.checked = data.modules_active.includes(m);
-        });
-
-        const historyBody = document.getElementById('viewPaymentHistory');
-        historyBody.innerHTML = '';
-        if (data.payments && data.payments.length > 0) {
-            data.payments.forEach(p => {
-                historyBody.innerHTML += `
-                    <tr>
-                        <td class="ps-3 py-2 text-muted fw-medium border-0">${p.date}</td>
-                        <td class="text-end pe-3 py-2 fw-bold text-success border-0">R$ ${p.amount}</td>
-                    </tr>`;
-            });
-        } else {
-            historyBody.innerHTML = '<tr><td colspan="2" class="text-center py-4 text-muted border-0">Sem registros.</td></tr>';
-        }
-
-        const modal = new bootstrap.Modal(document.getElementById('modalViewCompany'));
-        modal.show();
-    }
-
-    function previewImage(input) {
-        if (input.files && input.files[0]) {
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                const img = document.getElementById('viewLogoPreview');
-                const icon = document.getElementById('viewLogoIcon');
-                img.src = e.target.result;
-                img.style.display = 'block';
-                icon.style.display = 'none';
-            }
-            reader.readAsDataURL(input.files[0]);
-        }
-    }
-
-    function enableEditMode() {
-        document.getElementById('viewNameInput').readOnly = false;
-        document.getElementById('viewNameInput').classList.replace('bg-light', 'bg-white');
-        document.querySelectorAll('.module-switch').forEach(el => el.disabled = false);
-        document.getElementById('btnEditCompany').classList.add('d-none');
-        document.getElementById('btnSaveCompany').classList.remove('d-none');
-        document.querySelectorAll('.edit-field').forEach(el => el.classList.remove('d-none'));
-    }
-
-    function disableEditMode() {
-        const nameInput = document.getElementById('viewNameInput');
-        if(nameInput) {
-            nameInput.readOnly = true;
-            nameInput.classList.replace('bg-white', 'bg-light');
-        }
-        document.querySelectorAll('.module-switch').forEach(el => el.disabled = true);
-        document.getElementById('btnEditCompany').classList.remove('d-none');
-        document.getElementById('btnSaveCompany').classList.add('d-none');
-        document.querySelectorAll('.edit-field').forEach(el => el.classList.add('d-none'));
-    }
-</script>

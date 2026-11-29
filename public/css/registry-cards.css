@@ -1,0 +1,45 @@
+/* Estilo para os cards superiores */
+.card-modulo {
+    transition: all 0.3s ease;
+    border: 2px solid transparent !important;
+    cursor: pointer;
+    min-height: 200px;
+    position: relative;
+}
+.card-modulo:not(.locked):hover {
+    transform: translateY(-10px);
+    border-color: var(--coffee-gold) !important;
+    box-shadow: 0 15px 30px rgba(0,0,0,0.1) !important;
+}
+
+/* Estilo para cards travados */
+.card-modulo.locked {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background-color: var(--q-surface, #f8f9fa);
+}
+
+.icon-box {
+    width: 70px;
+    height: 70px;
+    background-color: var(--bs-body-bg, var(--coffee-cream));
+    color: var(--q-coffee-ink, var(--coffee-brown));
+    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+    transition: all 0.3s;
+}
+.card-modulo:not(.locked):hover .icon-box {
+    background-color: var(--coffee-brown);
+    color: var(--coffee-gold);
+}
+
+.lock-badge {
+    position: absolute;
+    top: 15px;
+    right: 15px;
+    color: var(--q-coffee-ink, var(--coffee-brown));
+    font-size: 1.2rem;
+}

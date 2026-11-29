@@ -3,53 +3,7 @@
 @section('title', __('Central de Cadastros'))
 
 @section('content')
-<style>
-    /* Estilo para os cards superiores */
-    .card-modulo {
-        transition: all 0.3s ease;
-        border: 2px solid transparent !important;
-        cursor: pointer;
-        min-height: 200px;
-        position: relative;
-    }
-    .card-modulo:not(.locked):hover {
-        transform: translateY(-10px);
-        border-color: var(--coffee-gold) !important;
-        box-shadow: 0 15px 30px rgba(0,0,0,0.1) !important;
-    }
-
-    /* Estilo para cards travados */
-    .card-modulo.locked {
-        opacity: 0.6;
-        cursor: not-allowed;
-        background-color: var(--q-surface, #f8f9fa);
-    }
-
-    .icon-box {
-        width: 70px;
-        height: 70px;
-        background-color: var(--bs-body-bg, var(--coffee-cream));
-        color: var(--q-coffee-ink, var(--coffee-brown));
-        border-radius: 15px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-bottom: 20px;
-        transition: all 0.3s;
-    }
-    .card-modulo:not(.locked):hover .icon-box {
-        background-color: var(--coffee-brown);
-        color: var(--coffee-gold);
-    }
-
-    .lock-badge {
-        position: absolute;
-        top: 15px;
-        right: 15px;
-        color: var(--q-coffee-ink, var(--coffee-brown));
-        font-size: 1.2rem;
-    }
-</style>
+<link rel="stylesheet" href="{{ asset('css/registry-cards.css') }}">
 
 <div class="fade-in px-3">
     <div class="mb-5">
@@ -58,6 +12,30 @@
     </div>
 
     <div class="row g-4">
+        @if(\App\Support\WorkModule::isEnabled(auth()->user()->mainCompany, \App\Support\WorkModule::FARMS))
+        @php
+            $canManageFarms = auth()->user()->hasPermission('farm_full') || auth()->user()->hasPermission('farm_view');
+        @endphp
+        <div class="col-md-6 col-lg-3">
+            @if($canManageFarms)
+                <a href="{{ route('registries.farm-units.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
+            @else
+                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" title="{{ __('Sem permissão') }}">
+                    <i class="bi bi-lock-fill lock-badge" aria-hidden="true"></i>
+            @endif
+                <div class="d-flex justify-content-center">
+                    <div class="icon-box"><i class="bi bi-tree fs-1" aria-hidden="true"></i></div>
+                </div>
+                <h5 class="fw-bold text-dark">{{ __('Fazendas e Talhões') }}</h5>
+                <p class="small text-muted mb-0">{{ __('Propriedades rurais, talhões e áreas produtivas.') }}</p>
+            @if($canManageFarms)
+                </a>
+            @else
+                </div>
+            @endif
+        </div>
+        @endif
+
         {{-- Módulo: Fornecedores --}}
         <div class="col-md-6 col-lg-3">
             @if(auth()->user()->hasPermission('supplier_full') || auth()->user()->hasPermission('supplier_view'))

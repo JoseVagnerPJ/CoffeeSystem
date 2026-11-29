@@ -141,6 +141,24 @@
                             </div>
                         </div>
 
+                        <div class="col-md-4">
+                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                                <h6 class="fw-bold small text-uppercase text-primary mb-3"><i class="bi bi-tree me-2" aria-hidden="true"></i>{{ __('Fazendas e Talhões') }}</h6>
+                                @if(auth()->user()->hasPermission('farm_full'))
+                                    <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input parent-switch" type="checkbox" name="permissions[farm_full]" value="1" id="farm_full">
+                                        <label class="form-check-label small fw-bold" for="farm_full">{{ __('Editor Total') }}</label>
+                                    </div>
+                                @endif
+                                @if(auth()->user()->hasPermission('farm_view'))
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input child-switch" type="checkbox" name="permissions[farm_view]" value="1" id="farm_view">
+                                        <label class="form-check-label small" for="farm_view">{{ __('Visualização') }}</label>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+
                         {{-- REPETIR A MESMA LÓGICA PARA AMOSTRAS, EQUIPAMENTOS E SENSOREAIS --}}
                         <div class="col-md-3">
                             <div class="p-3 rounded-3 border bg-light module-box shadow-sm">
