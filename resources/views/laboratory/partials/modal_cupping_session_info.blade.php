@@ -27,9 +27,9 @@
         </div>
 
         @php $internalTasters = $session->evaluations->whereNotNull('user_id')->groupBy('user_id'); @endphp
-        @unless($session->profile->isQuick())
+        @if(auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full'))
             @include('laboratory.partials.cupping_pdf_export', ['evaluations' => $session->evaluations])
-        @endunless
+        @endif
 
         {{-- QR CODE / LINK --}}
         @if($session->status !== 'finalizado' && $session->profile->isQuick())

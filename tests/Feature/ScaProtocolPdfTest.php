@@ -15,18 +15,28 @@ class ScaProtocolPdfTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_complete_profile_exports_the_original_form_with_a_block_for_each_sample(): void
+    public function test_complete_profile_exports_all_cups_evaluated_by_the_selected_taster(): void
     {
-        [$taster, $session] = $this->makeCuppingSession(7);
-        $session->items()->orderBy('position')->firstOrFail()->evaluations()->create([
-            'main_company_id' => $taster->main_company_id,
-            'user_id' => $taster->id,
-            'fragrance_aroma' => 8.25,
-            'captured_sca_fields' => ['fragrance_aroma'],
-        ]);
-        $this->actingAs($taster)->get(route('laboratory.session-info', $session))
-            ->assertOk()->assertSee('Gerar ficha SCA');
+        [$taster, $session] = $this->makeCuppingSession(8);
+        $evaluatedItems = $session->items()->orderBy('position')->limit(7)->get();
+        foreach ($evaluatedItems as $item) {
+            $item->evaluations()->create([
+                'main_company_id' => $taster->main_company_id,
+                'user_id' => $taster->id,
+                'fragrance_aroma' => 8.25,
+                'captured_sca_fields' => ['fragrance_aroma'],
+            ]);
+        }
 
+        $this->actingAs($taster)->get(route('laboratory.session-info', $session))
+            ->assertOk()->assertSee('Gerar ficha SCA')
+            ->assertSee('O PDF inclui apenas as xícaras avaliadas no Protocolo SCA Completo pelo provador selecionado.');
+
+        $this->partialMock(ScaProtocolPdf::class, function (MockInterface $mock) use ($evaluatedItems) {
+            $mock->shouldReceive('render')->once()->withArgs(fn ($exportedSession, $name, $evaluations) =>
+                $exportedSession->items->modelKeys() === $evaluatedItems->modelKeys() && $evaluations->count() === 7
+            )->passthru();
+        });
         $response = $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id]))
             ->assertOk()->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
@@ -37,7 +47,7 @@ class ScaProtocolPdfTest extends TestCase
         $this->assertGreaterThanOrEqual(2, preg_match_all('~/Subtype /Form\b~', $pdf));
     }
 
-    public function test_legacy_profile_only_exports_the_original_form(): void
+    public function test_custom_profile_without_a_complete_evaluation_cannot_export_sca(): void
     {
         [$taster, $session] = $this->makeCuppingSession(1, ['show_fragrance_scales' => false]);
         $item = $session->items()->firstOrFail();
@@ -47,19 +57,15 @@ class ScaProtocolPdfTest extends TestCase
         ]);
 
         $this->actingAs($taster)->get(route('laboratory.session-info', $session))
-            ->assertOk()->assertDontSee('Gerar PDF resumido')->assertSee('Gerar ficha SCA');
-        $oldLink = $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
-            ->assertOk()->assertHeader('Content-Type', 'application/pdf')
-            ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
-        $this->assertStringContainsString('/Subtype /Form', $oldLink->getContent());
-        $form = $this->get(route('laboratory.cupping-pdf', [
+            ->assertOk()->assertDontSee('Gerar PDF resumido')->assertDontSee('Gerar ficha SCA')
+            ->assertSee('Nenhuma xícara avaliada no Protocolo SCA Completo nesta mesa.');
+        $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
+            ->assertNotFound();
+        $this->get(route('laboratory.cupping-pdf', [
             $session, 'target' => 'user_' . $taster->id,
-        ]))->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
-        $this->assertStringContainsString('/Subtype /Form', $form->getContent());
+        ]))->assertNotFound();
         Sanctum::actingAs($taster);
-        $mobile = $this->get('/api/cupping/sessions/' . $session->id . '/pdf')
-            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="Mesa_' . $session->id . '.pdf"');
-        $this->assertStringContainsString('/Subtype /Form', $mobile->getContent());
+        $this->get('/api/cupping/sessions/' . $session->id . '/pdf')->assertNotFound();
         $this->get(route('laboratory.cupping-info', $item))->assertOk()->assertDontSee('Imprimir ficha SCA');
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'cupping_item_id' => $item->id]))
             ->assertNotFound();

@@ -131,7 +131,11 @@ class QTasterWebTest extends TestCase
         ]);
         $this->getJson(route('laboratory.q-taster.show', $session['id']))
             ->assertOk()->assertJsonPath('status', 'finalizado');
-        $this->get(route('laboratory.cupping-info', $second))->assertOk()->assertSee('3 de 5 xícaras · Riado');
+        $this->get(route('laboratory.cupping-info', $second))->assertOk()
+            ->assertSee('3 de 5 xícaras · Riado')->assertDontSee('Imprimir ficha SCA');
+        $this->get(route('laboratory.session-info', $session['id']))->assertOk()
+            ->assertSee('Em mesas de Avaliação Rápida, preencha o Protocolo SCA Completo e exporte a ficha nos detalhes da xícara.')
+            ->assertDontSee('Gerar ficha SCA');
 
         $pdf = route('laboratory.cupping-pdf', [
             $session['id'], 'target' => 'user_' . $user->id, 'cupping_item_id' => $first,
@@ -146,14 +150,24 @@ class QTasterWebTest extends TestCase
         $other = $this->makeUser($company, 'outro', ['lab_view' => true]);
         $this->actingAs($other)->patchJson($detail, ['sca' => $sca])->assertNotFound();
         $this->actingAs($user)->patchJson($detail, ['sca' => $sca])->assertNoContent();
+        $evaluation->item->evaluations()->create([
+            'main_company_id' => $company->id, 'user_id' => $other->id, 'beverage_classification' => 'Rio',
+        ]);
 
         $this->assertSame(84.75, $evaluation->fresh()->sca_score);
         $this->assertSame(85.0, $evaluation->fresh()->quick_score);
         $this->assertEquals(85, (new OperationalReports())->query('laboratory', $company->id)->value('score'));
         $this->get(route('laboratory.cupping-info', $first))->assertOk()
-            ->assertSee('Imprimir ficha SCA')->assertSee('85,00')->assertSee('84,75');
+            ->assertSee('Imprimir ficha SCA')->assertSee('85,00')->assertSee('84,75')
+            ->assertSee('value="user_' . $user->id . '"', false)
+            ->assertDontSee('value="user_' . $other->id . '"', false);
         $response = $this->get($pdf)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertSame(1, preg_match_all('~/Type /Page\b~', $response->getContent()));
+        $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $user->id]))
+            ->assertNotFound();
+        $this->get(route('laboratory.cupping-pdf', [
+            $session['id'], 'target' => 'user_' . $other->id, 'cupping_item_id' => $first,
+        ]))->assertNotFound();
 
         $full = $this->postJson(route('laboratory.q-taster.store'), [
             'title' => 'Mesa com SCA em todas as xícaras', 'cupping_profile_id' => $profiles['sca']->id,
@@ -193,7 +207,7 @@ class QTasterWebTest extends TestCase
         $this->assertSame(7.25, $cup->acidity);
         $this->assertSame(93.25, $cup->report_score);
         $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $user->id]))
-            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            ->assertNotFound();
     }
 
     private function makeUser(MainCompany $company, string $username, array $permissions): User

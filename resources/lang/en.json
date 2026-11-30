@@ -1384,5 +1384,9 @@
     "Intervalo da média de notas": "Average score range",
     "Informe uma nota geral de 70 a 100.": "Enter an overall score from 70 to 100.",
     "Salvar protocolo SCA": "Save SCA protocol",
-    "Falha ao salvar o protocolo. Tente novamente.": "Could not save the protocol. Try again."
+    "Falha ao salvar o protocolo. Tente novamente.": "Could not save the protocol. Try again.",
+    "O PDF inclui apenas as xícaras avaliadas no Protocolo SCA Completo pelo provador selecionado.": "The PDF includes only the cups evaluated under the Full SCA Protocol by the selected taster.",
+    "Em mesas de Avaliação Rápida, preencha o Protocolo SCA Completo e exporte a ficha nos detalhes da xícara.": "For Quick Evaluation sessions, complete the Full SCA Protocol and export the form from the cup details.",
+    "Nenhuma xícara avaliada no Protocolo SCA Completo nesta mesa.": "No cups in this session were evaluated under the Full SCA Protocol.",
+    "Nenhuma xícara avaliada no Protocolo SCA Completo por este provador.": "This taster has not evaluated any cups under the Full SCA Protocol."
 }

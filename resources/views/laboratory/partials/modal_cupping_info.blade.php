@@ -12,16 +12,11 @@
     </div>
 
     <div class="modal-body p-4">
-        @php
-            $quick = $item->session->profile->isQuick();
-            $scaEvaluations = $quick
-                ? $item->evaluations->filter(fn ($evaluation) => $evaluation->hasCompleteSca())
-                : $item->evaluations;
-        @endphp
-        @if(($quick || $item->session->profile->supportsScaForm()) && (auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full')))
+        @php $quick = $item->session->profile->isQuick(); @endphp
+        @if(auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full'))
             @include('laboratory.partials.cupping_pdf_export', [
                 'session' => $item->session,
-                'evaluations' => $scaEvaluations,
+                'evaluations' => $item->evaluations,
                 'cupItem' => $item,
             ])
         @endif

@@ -1,6 +1,8 @@
 @php
     $cupItem = $cupItem ?? null;
-    $internalTasters = $internalTasters ?? $evaluations->whereNotNull('user_id')->groupBy('user_id');
+    $quickSession = !$cupItem && $session->profile->isQuick();
+    $evaluations = $quickSession ? collect() : $evaluations->filter(fn ($evaluation) => $evaluation->canExportSca($session->profile));
+    $exportableTasters = $evaluations->whereNotNull('user_id')->groupBy('user_id');
     $visitorEvaluations = $evaluations->whereNull('user_id');
     $exportableVisitors = collect();
     if ($visitorEvaluations->isNotEmpty()) {
@@ -19,7 +21,14 @@
             {{ $cupItem ? __('Ficha SCA da xícara') : __('Exportar Relatório de Prova') }}
         </h6>
 
-        @if($internalTasters->isNotEmpty() || $exportableVisitors->isNotEmpty())
+        <p class="small mb-3">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>
+            {{ $quickSession
+                ? __('Em mesas de Avaliação Rápida, preencha o Protocolo SCA Completo e exporte a ficha nos detalhes da xícara.')
+                : __('O PDF inclui apenas as xícaras avaliadas no Protocolo SCA Completo pelo provador selecionado.') }}
+        </p>
+
+        @if($exportableTasters->isNotEmpty() || $exportableVisitors->isNotEmpty())
             <form class="row g-2" action="{{ route('laboratory.cupping-pdf', $session->id, false) }}" method="GET" target="_blank" rel="noopener">
                 @if($cupItem)
                     <input type="hidden" name="cupping_item_id" value="{{ $cupItem->id }}">
@@ -28,9 +37,9 @@
                     <select name="target" class="form-select border-primary" required aria-label="{{ __('Provador') }}">
                         <option value="" disabled selected hidden>{{ __('Selecione um provador...') }}</option>
 
-                        @if($internalTasters->isNotEmpty())
+                        @if($exportableTasters->isNotEmpty())
                             <optgroup label="{{ __('Provadores Internos') }}">
-                                @foreach($internalTasters as $userId => $evals)
+                                @foreach($exportableTasters as $userId => $evals)
                                     <option value="user_{{ $userId }}">{{ $evals->first()->user->name }}</option>
                                 @endforeach
                             </optgroup>
@@ -56,10 +65,10 @@
                     </button>
                 </div>
             </form>
-        @else
-            <p class="mb-0 text-muted small">{{ $cupItem && $session->profile->isQuick()
+        @elseif(!$quickSession)
+            <p class="mb-0 text-muted small">{{ $cupItem
                 ? __('Nenhum protocolo SCA completo registrado para esta xícara.')
-                : ($cupItem ? __('Nenhum provador avaliou esta xícara.') : __('Nenhum provador avaliou esta mesa.')) }}</p>
+                : __('Nenhuma xícara avaliada no Protocolo SCA Completo nesta mesa.') }}</p>
         @endif
     </div>
 </div>

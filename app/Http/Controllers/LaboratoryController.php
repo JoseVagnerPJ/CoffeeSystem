@@ -270,7 +270,7 @@ class LaboratoryController extends Controller
 
     public function getCuppingInfo($id) 
     { 
-        $item = CuppingItem::with(['sample', 'evaluations.user', 'evaluations.tags', 'session.profile'])->findOrFail($id); 
+        $item = CuppingItem::with(['sample', 'evaluations.user', 'evaluations.tags', 'session.profile', 'session.visitors'])->findOrFail($id);
         
         $isMasked = $item->session->is_blind && 
                     $item->session->status !== 'finalizado' && 
@@ -294,11 +294,9 @@ class LaboratoryController extends Controller
         $query = Cup::where('main_company_id', $mesa->main_company_id)
             ->whereHas('item', fn ($items) => $items->where('cupping_session_id', $mesa->id)
                 ->where('main_company_id', $mesa->main_company_id));
-        $completeProfile = $profile->supportsScaForm();
         $cupItemId = $request->query('cupping_item_id');
         abort_if($profile->isQuick() && !$request->query->has('cupping_item_id'), 404);
         if ($request->query->has('cupping_item_id')) {
-            abort_unless($completeProfile || $profile->isQuick(), 404);
             abort_unless(is_string($cupItemId) && preg_match('/^[1-9][0-9]*$/D', $cupItemId), 400, __('Xícara inválida.'));
             $query->where('cupping_item_id', $cupItemId);
         }
@@ -311,26 +309,14 @@ class LaboratoryController extends Controller
             $query->forVisitor($evaluator);
         }
 
-        $evaluations = $query->with(['item.sample', 'tags'])->orderBy('id')->get()->sortBy('item.position');
-        if ($cupItemId !== null && $profile->isQuick()) {
-            $evaluations = $evaluations->filter(fn (Cup $cup) => $cup->hasCompleteSca());
-        }
-        abort_if($evaluations->isEmpty(), 404, __('Nenhuma avaliação registrada para este provador.'));
-        if (!$completeProfile && !$profile->isQuick()) {
-            foreach ($evaluations as $evaluation) {
-                if ($evaluation->captured_sca_fields === null) {
-                    $evaluation->captured_sca_fields = array_values(array_filter(
-                        CuppingProfile::SCORE_FIELDS,
-                        fn ($field, $flag) => (bool) $profile->$flag,
-                        ARRAY_FILTER_USE_BOTH
-                    ));
-                }
-            }
-        }
+        $evaluations = $query->with(['item.sample', 'tags'])->orderBy('id')->get()
+            ->filter(fn (Cup $cup) => $cup->canExportSca($profile));
+        abort_if($evaluations->isEmpty(), 404, __('Nenhuma xícara avaliada no Protocolo SCA Completo por este provador.'));
 
         $filename = 'Ficha_SCA_Mesa_' . $mesa->id;
         if ($cupItemId === null) {
-            $mesa->load(['items' => fn ($items) => $items->orderBy('position')->orderBy('id')]);
+            $mesa->load(['items' => fn ($items) => $items->whereKey($evaluations->pluck('cupping_item_id')->unique()->all())
+                ->orderBy('position')->orderBy('id')]);
         } else {
             $evaluations = $evaluations->slice(-1);
             $item = $evaluations->first()->item;

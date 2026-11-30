@@ -117,6 +117,12 @@ class Cup extends Model
         return !$this->is_invalid && !array_diff(self::SCA_FIELDS, $this->captured_sca_fields ?? []);
     }
 
+    public function canExportSca(CuppingProfile $profile): bool
+    {
+        return !$this->is_invalid
+            && ((!$profile->isQuick() && $profile->supportsScaForm()) || $this->hasCompleteSca());
+    }
+
     public function getScaScoreAttribute(): ?float
     {
         return $this->hasCompleteSca() ? $this->final_score : null;
