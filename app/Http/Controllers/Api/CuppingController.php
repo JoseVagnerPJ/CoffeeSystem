@@ -251,6 +251,8 @@ public function finishEvaluations(Request $request)
                 }
                 if ($profile->preset === CuppingProfile::SCA || ($profile->isQuick() && isset($eval['sca']))) {
                     $modeData += CuppingEvaluationData::sca($eval['sca'] ?? []);
+                } elseif (isset($eval['sca'])) {
+                    $modeData += CuppingEvaluationData::sca($eval['sca'], $profile);
                 }
                 // Um reenvio atualiza a avaliação do mesmo provador para o mesmo item.
                 $cup = Cup::updateOrCreate(

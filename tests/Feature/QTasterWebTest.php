@@ -165,6 +165,37 @@ class QTasterWebTest extends TestCase
         $this->assertSame(84.75, Cup::where('cupping_item_id', $fullItem)->firstOrFail()->report_score);
     }
 
+    public function test_custom_profile_validates_and_records_only_its_enabled_sca_fields(): void
+    {
+        $company = MainCompany::create(['name' => 'Empresa de prova', 'cnpj' => '12345678901234', 'mod_lab' => true]);
+        $user = $this->makeUser($company, 'provador', ['lab_full' => true]);
+        $profile = CuppingProfile::create([
+            'name' => 'Protocolo de compra', 'main_company_id' => $company->id,
+            'eval_sweetness' => true, 'eval_acidity' => true, 'show_intensity_scales' => true,
+        ] + array_fill_keys(array_merge(array_keys(CuppingProfile::SCORE_FIELDS), CuppingProfile::TECHNICAL_FLAGS), false));
+
+        $session = $this->actingAs($user)->postJson(route('laboratory.q-taster.store'), [
+            'title' => 'Mesa de compra', 'cupping_profile_id' => $profile->id,
+            'items' => [['position' => 1, 'is_avulso' => true]],
+        ])->assertCreated()->json();
+        $item = $session['items'][0]['id'];
+        $send = route('laboratory.q-taster.finish');
+        $this->postJson($send, ['evaluations' => [['cupping_item_id' => $item, 'sca' => [
+            'sweetness' => 1.05, 'acidity' => 5.33, 'acidity_intensity' => 3,
+        ]]]])->assertStatus(422)->assertJsonValidationErrors(['sweetness', 'acidity']);
+        $this->postJson($send, ['evaluations' => [['cupping_item_id' => $item, 'sca' => [
+            'sweetness' => 6, 'acidity' => 7.25, 'acidity_intensity' => 3, 'body' => 9,
+        ]]]])->assertCreated();
+
+        $cup = Cup::where('cupping_item_id', $item)->firstOrFail();
+        $this->assertEqualsCanonicalizing(['sweetness', 'acidity', 'acidity_intensity'], $cup->captured_sca_fields);
+        $this->assertSame(6.0, $cup->sweetness);
+        $this->assertSame(7.25, $cup->acidity);
+        $this->assertSame(93.25, $cup->report_score);
+        $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $user->id]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
     private function makeUser(MainCompany $company, string $username, array $permissions): User
     {
         $access = $company->profiles()->create(['name' => $username, 'permissions' => $permissions]);

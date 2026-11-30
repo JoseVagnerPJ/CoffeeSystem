@@ -46,7 +46,7 @@
                     </select>
                 </div>
                 <div class="col-md-4">
-                    <button type="submit" name="format" value="sca" class="btn btn-primary w-100 fw-bold">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold">
                         <i class="bi {{ $cupItem ? 'bi-printer' : 'bi-download' }} me-1" aria-hidden="true"></i>
                         @if($cupItem)
                             {{ __('Imprimir ficha SCA') }}
@@ -54,11 +54,6 @@
                             {{ __('Gerar ficha SCA') }}
                         @endif
                     </button>
-                    @unless($cupItem)
-                        <button type="submit" name="format" value="summary" class="btn btn-link btn-sm w-100 mt-1">
-                            {{ __('Gerar PDF resumido') }}
-                        </button>
-                    @endunless
                 </div>
             </form>
         @else

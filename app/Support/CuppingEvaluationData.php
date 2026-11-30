@@ -10,28 +10,37 @@ use Illuminate\Validation\ValidationException;
 
 class CuppingEvaluationData
 {
-    public static function sca(array $input): array
+    public static function sca(array $input, ?CuppingProfile $profile = null): array
     {
-        $rules = array_fill_keys(array_values(CuppingProfile::SCORE_FIELDS), ['required', 'numeric', 'between:6,10']);
-        foreach (['uniformity', 'clean_cup', 'sweetness'] as $field) {
-            $rules[$field] = ['required', 'integer', Rule::in([0, 2, 4, 6, 8, 10])];
+        $rules = [];
+        foreach (CuppingProfile::SCORE_FIELDS as $flag => $field) {
+            if (!$profile || $profile->$flag) {
+                $rules[$field] = in_array($field, ['uniformity', 'clean_cup', 'sweetness'], true)
+                    ? ['required', 'integer', Rule::in([0, 2, 4, 6, 8, 10])]
+                    : ['required', 'numeric', 'between:6,10'];
+            }
         }
-        foreach (['fragrance_dry', 'fragrance_break', 'acidity_intensity', 'body_level'] as $field) {
-            $rules[$field] = ['required', 'integer', 'between:1,5'];
+        foreach (CuppingProfile::INTENSITY_FIELDS as $field => [$attributeFlag, $scaleFlag]) {
+            if (!$profile || ($profile->$attributeFlag && $profile->$scaleFlag)) {
+                $rules[$field] = ['required', 'integer', 'between:1,5'];
+            }
         }
-        $data = Validator::make($input, $rules + [
-            'roast_level' => ['required', 'integer', 'between:0,3'],
-            'defects_cups' => ['required', 'integer', 'between:0,5'],
-            'defects_intensity' => ['required', 'integer', 'required_with:defects_cups', Rule::in([0, 2, 4])],
-        ])->validate();
+        if (!$profile || $profile->show_roast_level) {
+            $rules['roast_level'] = ['required', 'integer', 'between:0,3'];
+        }
+        if (!$profile || $profile->eval_defects) {
+            $rules['defects_cups'] = ['required', 'integer', 'between:0,5'];
+            $rules['defects_intensity'] = ['required', 'integer', Rule::in([0, 2, 4])];
+        }
+        $data = Validator::make($input, $rules)->validate();
 
-        if (($data['defects_cups'] > 0) !== ($data['defects_intensity'] > 0)) {
+        if (isset($data['defects_cups']) && (($data['defects_cups'] > 0) !== ($data['defects_intensity'] > 0))) {
             throw ValidationException::withMessages(['defects_intensity' => __('Informe a intensidade quando houver defeitos.')]);
         }
 
         $data['captured_sca_fields'] = Cup::capturedScaFields($data);
-        $data['defect_cups'] = $data['defects_cups'];
-        $data['defect_intensity'] = $data['defects_intensity'];
+        $data['defect_cups'] = $data['defects_cups'] ?? 0;
+        $data['defect_intensity'] = $data['defects_intensity'] ?? 0;
         unset($data['defects_cups'], $data['defects_intensity']);
 
         return $data;

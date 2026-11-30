@@ -32,6 +32,13 @@ class CuppingProfile extends Model
         'eval_defects', 'show_roast_level', 'show_fragrance_scales', 'show_intensity_scales', 'show_defect_details',
     ];
 
+    public const INTENSITY_FIELDS = [
+        'fragrance_dry' => ['eval_fragrance', 'show_fragrance_scales'],
+        'fragrance_break' => ['eval_fragrance', 'show_fragrance_scales'],
+        'acidity_intensity' => ['eval_acidity', 'show_intensity_scales'],
+        'body_level' => ['eval_body', 'show_intensity_scales'],
+    ];
+
     public static function provisionDefaults(int $companyId): void
     {
         foreach ([self::SCA => 'Protocolo SCA Completo', self::QUICK => 'Avaliação Rápida'] as $preset => $name) {

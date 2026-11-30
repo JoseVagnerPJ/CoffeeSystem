@@ -11,7 +11,6 @@ use App\Models\Sample;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
 use App\Support\OperationalTime;
 use App\Support\ScaProtocolPdf;
@@ -297,7 +296,6 @@ class LaboratoryController extends Controller
                 ->where('main_company_id', $mesa->main_company_id));
         $completeProfile = $profile->supportsScaForm();
         $cupItemId = $request->query('cupping_item_id');
-        $useScaForm = $cupItemId !== null || $request->query('format') !== 'summary';
         abort_if($profile->isQuick() && !$request->query->has('cupping_item_id'), 404);
         if ($request->query->has('cupping_item_id')) {
             abort_unless($completeProfile || $profile->isQuick(), 404);
@@ -317,55 +315,39 @@ class LaboratoryController extends Controller
         if ($cupItemId !== null && $profile->isQuick()) {
             $evaluations = $evaluations->filter(fn (Cup $cup) => $cup->hasCompleteSca());
         }
-        if ($useScaForm || $profile->isQuick()) {
-            abort_if($evaluations->isEmpty(), 404, __('Nenhuma avaliação registrada para este provador.'));
-            if (!$completeProfile && !$profile->isQuick()) {
-                foreach ($evaluations as $evaluation) {
-                    if ($evaluation->captured_sca_fields === null) {
-                        $evaluation->captured_sca_fields = array_values(array_filter(
-                            CuppingProfile::SCORE_FIELDS,
-                            fn ($field, $flag) => (bool) $profile->$flag,
-                            ARRAY_FILTER_USE_BOTH
-                        ));
-                    }
-                }
-            }
-            $filename = 'Ficha_SCA_Mesa_' . $mesa->id;
-            if ($cupItemId === null) {
-                $mesa->load(['items' => fn ($items) => $items->orderBy('position')->orderBy('id')]);
-            } else {
-                $evaluations = $evaluations->slice(-1);
-                $item = $evaluations->first()->item;
-                $mesa->setRelation('items', $item->newCollection([$item]));
-                $filename .= '_Xicara_' . $item->position;
-            }
-
-            return response($protocolPdf->render($mesa, $evaluator->name, $evaluations), 200, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="' . $filename . '.pdf"',
-                'Cache-Control' => 'private, no-store',
-            ]);
-        }
-
-        foreach ($evaluations as $cup) {
-            foreach (CuppingProfile::SCORE_FIELDS as $profileKey => $cupKey) {
-                if (isset($profile->$profileKey) && !$profile->$profileKey) {
-                    $cup->$cupKey = 10.0;
+        abort_if($evaluations->isEmpty(), 404, __('Nenhuma avaliação registrada para este provador.'));
+        if (!$completeProfile && !$profile->isQuick()) {
+            foreach ($evaluations as $evaluation) {
+                if ($evaluation->captured_sca_fields === null) {
+                    $evaluation->captured_sca_fields = array_values(array_filter(
+                        CuppingProfile::SCORE_FIELDS,
+                        fn ($field, $flag) => (bool) $profile->$flag,
+                        ARRAY_FILTER_USE_BOTH
+                    ));
                 }
             }
         }
 
-        return Pdf::loadView('pdf.sca_form', [
-            'mesa' => $mesa,
-            'user' => $evaluator,
-            'evaluations' => $evaluations,
-        ])->setPaper('a4', 'landscape')->stream("Relatorio_SCA_Mesa_{$id}.pdf");
+        $filename = 'Ficha_SCA_Mesa_' . $mesa->id;
+        if ($cupItemId === null) {
+            $mesa->load(['items' => fn ($items) => $items->orderBy('position')->orderBy('id')]);
+        } else {
+            $evaluations = $evaluations->slice(-1);
+            $item = $evaluations->first()->item;
+            $mesa->setRelation('items', $item->newCollection([$item]));
+            $filename .= '_Xicara_' . $item->position;
+        }
+
+        return response($protocolPdf->render($mesa, $evaluator->name, $evaluations), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="' . $filename . '.pdf"',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     public function generateOwnPdf(Request $request, ScaProtocolPdf $protocolPdf, $id)
     {
         $request->query->set('target', 'user_' . $request->user()->id);
-        $request->query->set('format', 'sca');
         $response = $this->generatePdf($request, $protocolPdf, $id);
         $response->headers->set('Content-Disposition', 'attachment; filename="Mesa_' . (int) $id . '.pdf"');
 

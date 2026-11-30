@@ -37,7 +37,7 @@ class ScaProtocolPdfTest extends TestCase
         $this->assertGreaterThanOrEqual(2, preg_match_all('~/Subtype /Form\b~', $pdf));
     }
 
-    public function test_legacy_profile_can_export_the_original_form_and_the_summary(): void
+    public function test_legacy_profile_only_exports_the_original_form(): void
     {
         [$taster, $session] = $this->makeCuppingSession(1, ['show_fragrance_scales' => false]);
         $item = $session->items()->firstOrFail();
@@ -47,10 +47,11 @@ class ScaProtocolPdfTest extends TestCase
         ]);
 
         $this->actingAs($taster)->get(route('laboratory.session-info', $session))
-            ->assertOk()->assertSee('Gerar PDF resumido')->assertSee('Gerar ficha SCA');
-        $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
+            ->assertOk()->assertDontSee('Gerar PDF resumido')->assertSee('Gerar ficha SCA');
+        $oldLink = $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
             ->assertOk()->assertHeader('Content-Type', 'application/pdf')
-            ->assertHeader('Content-Disposition', 'inline; filename="Relatorio_SCA_Mesa_' . $session->id . '.pdf"');
+            ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
+        $this->assertStringContainsString('/Subtype /Form', $oldLink->getContent());
         $form = $this->get(route('laboratory.cupping-pdf', [
             $session, 'target' => 'user_' . $taster->id,
         ]))->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
