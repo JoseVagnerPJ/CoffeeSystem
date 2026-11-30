@@ -43,7 +43,7 @@
             </div>
 
             {{-- Grid Técnico Compacto --}}
-            <div class="p-3 rounded-4" style="background-color: var(--q-surface, #f9f9f9); border: 1px solid #efefef;">
+            <div class="attribute-panel p-3 rounded-4 border">
                 <div class="row text-center g-2">
                     <div class="col border-end">
                         <small class="text-muted fw-bold d-block small-label">{{ __('VARIEDADE') }}</small>

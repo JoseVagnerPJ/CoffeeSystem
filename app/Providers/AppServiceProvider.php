@@ -25,6 +25,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        Gate::define('use-q-taster', fn (User $user) => $user->hasPermission('lab_view') || $user->hasPermission('lab_full'));
+
         // Permissões concedidas pelo perfil são avaliadas antes das regras específicas do Gate.
         Gate::before(function (User $user, $ability) {
             if ($user->hasPermission($ability)) {

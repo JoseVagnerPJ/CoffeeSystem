@@ -10,33 +10,41 @@ use App\Models\Sample;
 use App\Models\Tag; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use App\Support\OperationalTime;
+use App\Support\CuppingEvaluationData;
+use App\Models\CuppingProfile;
 
 class CuppingController extends Controller
 {
-public function index()
+public function index(Request $request)
 {
-    return response()->json(
-        CuppingSession::withCount('users as users_count')
+    $sessions = CuppingSession::where('main_company_id', $request->user()->main_company_id)
+            ->withCount('users as users_count')
             ->withCount('items') 
             ->with([
                 'profile',
                 'items.sample.origin', 
                 'items.origin',
-                'items.evaluations.user',
+                'items.evaluations:id,cupping_item_id,user_id',
                 'users' => function($q) {
                     $q->select('users.id', 'users.name')->withPivot('has_finished');
                 }
             ])
             ->orderBy('id', 'desc') 
-            ->get()
-    );
+            ->get();
+
+    foreach ($sessions as $session) {
+        $this->hideBlindSamples($session);
+    }
+
+    return response()->json($sessions);
 }
 
-public function show($id)
+public function show(Request $request, $id)
 {
-    $session = CuppingSession::with([
+    $session = CuppingSession::where('main_company_id', $request->user()->main_company_id)->with([
             'profile',
             'items.sample.origin',
             'items.origin',
@@ -51,8 +59,22 @@ public function show($id)
             }
         ])
         ->findOrFail($id);
-        
+    $this->hideBlindSamples($session);
+    foreach ($session->items as $item) {
+        $item->evaluations->each->append(['report_score', 'classification_summary', 'sca_score']);
+    }
+
     return response()->json($session);
+}
+
+private function hideBlindSamples(CuppingSession $session): void
+{
+    foreach ($session->items as $item) {
+        if ($session->is_blind && $session->status === 'aberto') {
+            $item->setVisible(['id', 'position']);
+        }
+        $item->evaluations->each->makeHidden('visitor_cpf');
+    }
 }
 
 public function generatePdf($id, Request $request) {
@@ -68,8 +90,8 @@ public function generatePdf($id, Request $request) {
 
 public function getProfiles(Request $request)
 {
-    $profiles = \App\Models\CuppingProfile::where('main_company_id', $request->user()->main_company_id)
-        ->get(['id', 'name']);
+    $profiles = CuppingProfile::where('main_company_id', $request->user()->main_company_id)
+        ->get(['id', 'name', 'preset']);
 
     return response()->json($profiles);
 }
@@ -79,15 +101,16 @@ public function getProfiles(Request $request)
      */
     public function startSession(Request $request)
 {
+    $companyId = $request->user()->main_company_id;
     $data = $request->validate([
         'title' => 'required|string|max:255',
-        'cupping_profile_id' => 'required|exists:cupping_profiles,id',
+        'cupping_profile_id' => ['required', 'integer', Rule::exists('cupping_profiles', 'id')->where('main_company_id', $companyId)],
         'is_blind' => 'boolean',
         'notes' => 'nullable|string',
-        'items' => 'required|array|min:1',
-        'items.*.position' => 'required|integer',
+        'items' => 'required|array|min:1|max:50',
+        'items.*.position' => 'required|integer|min:1|max:50|distinct',
         'items.*.is_avulso' => 'required|boolean',
-        'items.*.sample_id' => 'nullable|exists:samples,id',
+        'items.*.sample_id' => ['nullable', 'integer', Rule::exists('samples', 'id')->where('main_company_id', $companyId)],
         'items.*.nickname' => 'nullable|string',
         'items.*.variety' => 'nullable|string',
         'items.*.drying_process' => 'nullable|string',
@@ -145,7 +168,12 @@ public function getProfiles(Request $request)
         return $session;
     });
 
-    return response()->json($session->load('items.sample'), 201);
+    $session->load(['items.sample', 'profile']);
+    if ($session->is_blind) {
+        $session->items->each->setVisible(['id', 'position']);
+    }
+
+    return response()->json($session, 201);
 }
 
     /**
@@ -153,14 +181,15 @@ public function getProfiles(Request $request)
      */
     public function joinSession(Request $request, $id)
     {
-        $session = CuppingSession::findOrFail($id);
-        
-        if ($session->status === 'aberto') {
+        DB::transaction(function () use ($request, $id) {
+            $session = CuppingSession::where('main_company_id', $request->user()->main_company_id)
+                ->lockForUpdate()->findOrFail($id);
+            abort_unless($session->status === 'aberto', 409, __('A mesa já foi finalizada.'));
             DB::table('cupping_session_user')->updateOrInsert(
                 ['cupping_session_id' => $id, 'user_id' => $request->user()->id],
                 ['has_finished' => false, 'updated_at' => now()]
             );
-        }
+        });
         
         return response()->json(['message' => __('Usuário entrou na mesa.')]);
     }
@@ -170,10 +199,9 @@ public function getProfiles(Request $request)
      */
 public function finishEvaluations(Request $request)
 {
-    try {
         $data = $request->validate([
-            'evaluations' => 'required|array',
-            'evaluations.*.cupping_item_id' => 'required|exists:cupping_items,id',
+            'evaluations' => 'required|array|min:1|max:50',
+            'evaluations.*.cupping_item_id' => 'required|integer|distinct',
             'evaluations.*.fragrance_aroma' => 'nullable|numeric',
             'evaluations.*.flavor'          => 'nullable|numeric',
             'evaluations.*.aftertaste'      => 'nullable|numeric',
@@ -193,21 +221,56 @@ public function finishEvaluations(Request $request)
             'evaluations.*.defects_intensity' => 'nullable|integer', 
             'evaluations.*.observations'      => 'nullable|string',
             'evaluations.*.tags'              => 'nullable|string',
+            'evaluations.*.sca'               => 'nullable|array',
+            'evaluations.*.quick_score'       => 'nullable|numeric',
+            'evaluations.*.beverage_classification' => 'nullable|string',
+            'evaluations.*.affected_cups'     => 'nullable|integer',
+            'evaluations.*.prepared_cups'     => 'nullable|integer',
+            'evaluations.*.all_cups_affected' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($data, $request) {
-            $user = $request->user();
+        $user = $request->user();
+        $itemIds = array_column($data['evaluations'], 'cupping_item_id');
+        DB::transaction(function () use ($data, $user, $itemIds) {
+            $items = CuppingItem::where('main_company_id', $user->main_company_id)
+                ->whereKey($itemIds)->get(['id', 'cupping_session_id']);
+            $sessionIds = $items->pluck('cupping_session_id')->unique();
+            if ($items->count() !== count($itemIds) || $sessionIds->count() !== 1) {
+                throw ValidationException::withMessages(['evaluations' => __('Envie apenas xícaras da mesma mesa da sua empresa.')]);
+            }
+            $session = CuppingSession::where('main_company_id', $user->main_company_id)
+                ->lockForUpdate()->findOrFail($sessionIds->first());
+            $participants = DB::table('cupping_session_user')->where('cupping_session_id', $session->id);
+            $participation = (clone $participants)->where('user_id', $user->id);
+            $profile = $session->profile;
+
+            if ($session->status !== 'aberto') {
+                // A rede pode cair após o servidor confirmar. Um reenvio idêntico não duplica nem altera as notas.
+                $alreadySubmitted = $participation->where('has_finished', true)->exists()
+                    && Cup::where('user_id', $user->id)->where('main_company_id', $user->main_company_id)
+                        ->whereIn('cupping_item_id', $itemIds)->count() === count($itemIds);
+                abort_unless($alreadySubmitted, 409, __('A mesa já foi finalizada.'));
+                return;
+            }
+
             $instant = now();
 
             foreach ($data['evaluations'] as $eval) {
+                $modeData = [];
+                if ($profile->isQuick()) {
+                    $modeData = CuppingEvaluationData::quick($eval);
+                }
+                if ($profile->preset === CuppingProfile::SCA || ($profile->isQuick() && isset($eval['sca']))) {
+                    $modeData += CuppingEvaluationData::sca($eval['sca'] ?? []);
+                }
                 // Um reenvio atualiza a avaliação do mesmo provador para o mesmo item.
                 $cup = Cup::updateOrCreate(
                     [
                         'cupping_item_id' => $eval['cupping_item_id'],
                         'user_id'         => $user->id,
+                        'main_company_id' => $user->main_company_id,
                     ],
-                    [
-                        'main_company_id'   => $user->main_company_id,
+                    $modeData + ($profile->isQuick() ? [] : [
                         'fragrance_aroma'   => $eval['fragrance_aroma'] ?? 6,
                         'flavor'            => $eval['flavor'] ?? 6,
                         'aftertaste'        => $eval['aftertaste'] ?? 6,
@@ -225,8 +288,8 @@ public function finishEvaluations(Request $request)
                         'fragrance_break'   => (float)($eval['fragrance_break'] ?? 0),
                         'defect_cups'       => $eval['defects_cups'] ?? 0,
                         'defect_intensity'  => $eval['defects_intensity'] ?? 0,
-                        'observations'      => $eval['observations'] ?? null,
-                    ]
+                        'captured_sca_fields' => Cup::capturedScaFields($eval),
+                    ]) + ['observations' => $eval['observations'] ?? null]
                 );
 
                 // O app envia nomes separados por vírgulas. Sem tags no envio, os vínculos atuais são preservados.
@@ -243,29 +306,29 @@ public function finishEvaluations(Request $request)
                 }
             }
 
-            // O aplicativo envia uma mesa por vez. O primeiro item identifica a mesa do envio.
-            $firstItemId = $data['evaluations'][0]['cupping_item_id'];
-            $sessionId = DB::table('cupping_items')->where('id', $firstItemId)->value('cupping_session_id');
-            if ($sessionId) {
-                DB::table('cupping_session_user')
-                    ->where('cupping_session_id', $sessionId)
-                    ->where('user_id', $user->id)
-                    ->update(['has_finished' => true, 'updated_at' => $instant]);
-                
-                $total = DB::table('cupping_session_user')->where('cupping_session_id', $sessionId)->count();
-                $finished = DB::table('cupping_session_user')->where('cupping_session_id', $sessionId)->where('has_finished', true)->count();
-                if ($total > 0 && $total === $finished) {
-                    CuppingSession::where('id', $sessionId)->update(['status' => 'finalizado', 'finished_at' => $instant]);
-                }
+            $participation->update(['has_finished' => true, 'updated_at' => $instant]);
+            if ($participants->exists() && !$participants->where('has_finished', false)->exists()) {
+                $session->update(['status' => 'finalizado', 'finished_at' => $instant]);
             }
         });
 
         return response()->json(['message' => __('Sucesso!')], 201);
-    } catch (\Exception $e) {
-        Log::error("Erro ao finalizar cupping: " . $e->getMessage());
-        return response()->json(['error' => $e->getMessage()], 500);
-    }
 }
+
+    public function saveCupSca(Request $request, $id)
+    {
+        $user = $request->user();
+        $data = CuppingEvaluationData::sca($request->validate(['sca' => 'required|array'])['sca']);
+
+        DB::transaction(function () use ($id, $user, $data) {
+            $cup = Cup::where('main_company_id', $user->main_company_id)->where('user_id', $user->id)
+                ->lockForUpdate()->findOrFail($id);
+            abort_unless($cup->item->session->profile->isQuick() && !$cup->is_invalid, 404);
+            $cup->update($data);
+        });
+
+        return response()->noContent();
+    }
 
     public function closeSession($id)
     {

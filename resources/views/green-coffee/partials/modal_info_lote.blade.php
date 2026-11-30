@@ -11,7 +11,7 @@
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="{{ __('Fechar') }}"></button>
 </div>
 
-<div class="modal-body p-0 bg-light">
+<div class="modal-body p-0">
     <div class="row g-0">
         {{-- Coluna Esquerda --}}
         <div class="col-md-7 p-4 border-end">
@@ -36,7 +36,7 @@
                 </div>
 
                 <div class="col-12">
-                    <div class="p-3 rounded-4 bg-white shadow-sm border">
+                    <div class="attribute-panel p-3 rounded-4 shadow-sm border">
                         <small class="text-muted d-block mb-2">{{ __('Volume Atual Consolidado') }}</small>
                         <div class="d-flex align-items-end gap-2">
                             <h2 class="fw-bold mb-0 text-success">{{ $lote->quantity_bags }} <small class="fs-6 text-muted">{{ __('Sacas') }}</small></h2>
@@ -103,6 +103,6 @@
     </div>
 </div>
 
-<div class="modal-footer border-0 p-4 bg-light">
+<div class="modal-footer p-4">
     <button type="button" class="btn btn-dark w-100 py-3 rounded-pill fw-bold" data-bs-dismiss="modal">{{ __('FECHAR FICHA') }}</button>
 </div>

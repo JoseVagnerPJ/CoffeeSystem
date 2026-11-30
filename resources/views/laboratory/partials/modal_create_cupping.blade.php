@@ -1,22 +1,24 @@
 <style>
-    /* 1. FIXAÇÃO RÍGIDA DO TAMANHO DO MODAL */
-    #modalCreateCupping .modal-dialog { max-width: 950px; margin: 1.75rem auto; }
-    #modalCreateCupping .modal-content { height: 92vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px; border: none; }
-    #formCreateCupping { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-    #modalCreateCupping .modal-body { flex: 1; overflow-y: scroll; padding: 0 1.5rem; background-color: var(--q-surface, #fcfcfc); scrollbar-width: none; }
-    #modalCreateCupping .modal-body::-webkit-scrollbar { display: none; }
+    #modalCreateCupping { --bs-modal-width: 950px; }
+    #modalCreateCupping .modal-content { height: 92dvh; border-radius: 20px; border: none; }
+    #formCreateCupping { flex: 1; }
+    #modalCreateCupping .modal-body { padding: 0 1.5rem; }
 
     /* CONTROLES STICKY ATUALIZADOS */
     .sticky-controls { 
         position: sticky; 
         top: 0; 
-        background-color: var(--q-surface, #fcfcfc);
+        background-color: var(--bs-modal-bg);
         z-index: 100; 
         padding: 1.5rem 0; 
         border-bottom: 1px solid var(--q-border, #eee);
         margin-bottom: 1.5rem; 
     }
-    #modalCreateCupping .modal-footer { flex-shrink: 0; background: var(--q-surface, #fff); border-top: 1px solid var(--q-border, #eee) !important; padding: 1.5rem !important; }
+    #modalCreateCupping .modal-footer { padding: 1.5rem; }
+
+    @media (max-height: 650px) {
+        #modalCreateCupping .sticky-controls { position: static; }
+    }
 
     /* ESTILO DO SELECT DE PERFIL */
     .profile-box {
@@ -52,7 +54,7 @@
 </style>
 
 <div class="modal fade" id="modalCreateCupping" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content shadow-lg">
             <div class="modal-header border-0 bg-light py-3">
                 <h5 class="fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));"><i class="bi bi-plus-circle-fill me-2"></i>{{ __('Iniciar Mesa Técnica') }}</h5>
@@ -116,7 +118,7 @@
                     </div>
                 </div>
 
-                <div class="modal-footer border-0 d-flex flex-column align-items-center">
+                <div class="modal-footer d-flex flex-column align-items-center">
                     <div id="footer-error-msg"></div>
                     <button type="button" onclick="attemptSubmit()" class="btn btn-secondary w-100 rounded-pill py-3 fw-bold shadow-sm" id="btnSubmitMesa" disabled>
                         {{ __('CRIAR MESA E GERAR ACESSO QR-CODE') }}

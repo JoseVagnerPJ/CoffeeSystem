@@ -80,6 +80,10 @@
 
 @if($hasErrors)
     @push('scripts')
-        <script>bootstrap.Modal.getOrCreateInstance(document.getElementById(@json($modalId))).show();</script>
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById(@json($modalId))).show();
+            });
+        </script>
     @endpush
 @endif

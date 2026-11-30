@@ -23,6 +23,8 @@ class Company extends Model
         'is_active'
     ];
 
+    protected $casts = ['is_international' => 'boolean'];
+
     /**
      * Relacionamento: Pertence a uma empresa principal (Multi-empresa).
      */

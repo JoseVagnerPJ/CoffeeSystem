@@ -53,7 +53,8 @@
                             @endphp
                             <span class="badge rounded-pill px-3 py-2 shadow-sm" 
                                   style="background-color: var(--coffee-brown); color: var(--coffee-gold); border: 1px solid var(--coffee-gold); font-size: 0.85rem;">
-                                <i class="bi bi-check-circle-fill me-1"></i> {{ $activeCount }}{{ __('/11 Atributos') }}
+                                <i class="bi bi-check-circle-fill me-1"></i>
+                                {{ $profile->isQuick() ? __('Nota e classificação') : $activeCount . __('/11 Atributos') }}
                             </span>
                         </td>
                         <td class="text-center">
@@ -66,6 +67,7 @@
                             </button>
 
                             {{-- Botão Excluir --}}
+                            @unless($profile->preset)
                             <form action="{{ route('registries.cupping-profiles.destroy', $profile->id) }}" method="POST" class="d-inline">
                                 @csrf 
                                 @method('DELETE')
@@ -75,6 +77,7 @@
                                     <i class="bi bi-trash3-fill fs-5"></i>
                                 </button>
                             </form>
+                            @endunless
 
                             {{-- Incluindo o Modal de Visualização (específico para cada linha) --}}
                             @include('registries.cupping-profiles.partials.modal_view', ['profile' => $profile])

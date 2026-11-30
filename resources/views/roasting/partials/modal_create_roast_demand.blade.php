@@ -118,7 +118,7 @@
 </div>
 
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     let currentLotWeight = 0;
     const searchResults = $('#lot-res, #profile-res, #mestre-res');
 

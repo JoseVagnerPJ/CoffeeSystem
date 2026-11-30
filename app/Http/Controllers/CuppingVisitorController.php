@@ -11,6 +11,7 @@ use App\Models\Tag;
 use App\Support\WorkModule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Validation\Rule;
 
 class CuppingVisitorController extends Controller
 {
@@ -34,6 +35,9 @@ class CuppingVisitorController extends Controller
     public function join(Request $request, $uuid)
     {
         $session = $this->activeLaboratorySession($uuid);
+        if ($session->profile->isQuick()) {
+            return redirect()->route('visitor.landing', $uuid);
+        }
 
         $request->validate([
             'name' => 'required|string|max:255',
@@ -63,15 +67,12 @@ class CuppingVisitorController extends Controller
     {
         $session = $this->activeLaboratorySession($uuid)->load(['items.sample.origin', 'profile']);
 
-        // A sessão do navegador identifica a inscrição criada na entrada pelo QR code.
-        if (!Session::has('visitor_id')) {
+        if ($session->status === 'finalizado' || $session->profile->isQuick()
+            || !$session->visitors()->whereKey(Session::get('visitor_id'))->exists()) {
             return redirect()->route('visitor.landing', $uuid);
         }
 
-        $availableTags = Tag::where('main_company_id', $session->main_company_id)
-            ->pluck('name');
-
-        return view('visitor.evaluation', compact('session', 'availableTags'));
+        return view('visitor.evaluation', compact('session'));
     }
 
     /**
@@ -80,24 +81,32 @@ class CuppingVisitorController extends Controller
     public function submit(Request $request, $uuid)
     {
         $session = $this->activeLaboratorySession($uuid);
-        
-        if (!Session::has('visitor_id')) {
+        abort_if($session->profile->isQuick(), 403);
+        $visitor = $session->visitors()->find(Session::get('visitor_id'));
+
+        if (!$visitor || $session->status === 'finalizado') {
             return response()->json(['error' => __('Sessão expirada')], 403);
         }
 
+        $request->validate([
+            'evaluations' => 'required|array',
+            'evaluations.*.cupping_item_id' => ['required', 'integer', 'distinct',
+                Rule::exists('cupping_items', 'id')->where('cupping_session_id', $session->id),
+            ],
+        ]);
+
         try {
-            DB::transaction(function () use ($request, $session) {
+            DB::transaction(function () use ($request, $session, $visitor) {
+                $session->visitors()->lockForUpdate()->findOrFail($visitor->id);
                 foreach ($request->evaluations as $eval) {
-                    
-                    $cup = Cup::updateOrCreate(
-                        [
-                            'cupping_item_id' => $eval['cupping_item_id'],
-                            'cupping_visitor_id' => Session::get('visitor_id'),
-                        ],
+                    $cup = Cup::where('main_company_id', $session->main_company_id)->forVisitor($visitor)
+                        ->orderByDesc('cupping_visitor_id')->updateOrCreate(
+                        ['cupping_item_id' => $eval['cupping_item_id']],
                         [
                             'main_company_id'   => $session->main_company_id,
-                            'visitor_name'      => Session::get('visitor_name'),
-                            'visitor_cpf'       => Session::get('visitor_cpf'),
+                            'cupping_visitor_id' => $visitor->id,
+                            'visitor_name'      => $visitor->name,
+                            'visitor_cpf'       => $visitor->cpf,
                             
                             'fragrance_aroma'   => $eval['fragrance_aroma'] ?? 6,
                             'flavor'            => $eval['flavor'] ?? 6,
@@ -118,6 +127,7 @@ class CuppingVisitorController extends Controller
                             
                             'defect_cups'       => $eval['defects_cups'] ?? 0,
                             'defect_intensity'  => $eval['defects_intensity'] ?? 0,
+                            'captured_sca_fields' => Cup::capturedScaFields($eval),
                             
                             'observations'      => $eval['observations'] ?? null,
                         ]

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\MainCompany;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 class WorkModule
@@ -34,6 +35,26 @@ class WorkModule
         return isset(self::ROASTING_SUBMODULES[$module])
             && $company?->mod_roasting
             && $company->getAttribute('mod_' . $module);
+    }
+
+    public static function landingRoute(User $user, string $module): ?string
+    {
+        $routes = match ($module) {
+            self::ROASTING => [
+                'stock' => self::ROASTING_SUBMODULES['stock']['route'],
+                'roasting' => self::ROASTING_SUBMODULES['roast']['route'],
+            ],
+            self::LABORATORY => ['laboratory' => 'laboratorio'],
+            default => [],
+        };
+
+        foreach ($routes as $area => $route) {
+            if (AnalyticsAccess::allows($user, $area)) {
+                return $route;
+            }
+        }
+
+        return null;
     }
 
     public static function current(Request $request): ?string

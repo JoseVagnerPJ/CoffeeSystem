@@ -7,8 +7,8 @@
         'end_date' => __('Data final'),
         'status' => __('Status'),
         'min_participants' => __('Mín. Provadores'),
-        'min_score' => __('Média SCA mínima'),
-        'max_score' => __('Média SCA máxima'),
+        'min_score' => __('Média de notas mínima'),
+        'max_score' => __('Média de notas máxima'),
     ];
     $reportFilters = [];
     foreach ($labels as $key => $label) {

@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('workspace-jquery', '1')
+
 @section('title', __('Estoque Verde'))
 
 @section('content')

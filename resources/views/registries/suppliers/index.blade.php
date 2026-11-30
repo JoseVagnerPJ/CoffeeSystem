@@ -45,6 +45,12 @@
             <i class="bi bi-check-circle-fill me-2"></i> {{ session('success') }}
         </div>
     @endif
+    @if(session('error') || $errors->any())
+        <div class="alert alert-danger py-2 mb-4 small" role="alert">
+            @if(session('error')) <p class="mb-0">{{ session('error') }}</p> @endif
+            @foreach($errors->all() as $error) <p class="mb-0">{{ $error }}</p> @endforeach
+        </div>
+    @endif
 
     {{-- Navegação por Abas --}}
     <ul class="nav nav-pills mb-4 shadow-sm p-2 bg-white rounded-pill" id="pills-tab" role="tablist" style="width: fit-content;">
@@ -85,16 +91,25 @@
                 ])
                 <div class="table-responsive">
                     <table id="supplierProducersTable" data-list-table class="table table-hover align-middle">
-                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>{{ __('Nome') }}</th><th>CPF</th><th>{{ __('Contato') }}</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
+                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>ID</th><th>{{ __('Nome') }}</th><th>CPF</th><th>{{ __('Contato') }}</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
                         <tbody>
                             @forelse($producers as $p)
                             <tr>
-                                <td class="fw-bold ps-3">{{ $p->name }}</td>
+                                <td data-sort-value="{{ $p->id }}">#{{ $p->id }}</td>
+                                <td data-sort-value="{{ $p->name }}">
+                                    <div class="fw-bold">{{ $p->name }}</div>
+                                    @include('registries.suppliers.partials.linked_summary', [
+                                        'links' => $p->farms, 'icon' => 'bi-tree', 'via' => 'companies', 'viaLabel' => 'Via fazenda: :names',
+                                    ])
+                                    @include('registries.suppliers.partials.linked_summary', [
+                                        'links' => $p->companies, 'icon' => 'bi-buildings', 'label' => 'Vínculo direto: :name',
+                                    ])
+                                </td>
                                 <td>{{ $p->cpf ?? '---' }}</td>
                                 <td>{{ $p->contact ?? '---' }}</td>
                                 <td class="text-end pe-4">
                                     <div class="btn-group-custom">
-                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" data-bs-toggle="modal" data-bs-target="#modalInfoProducer{{ $p->id }}"><i class="bi bi-info-circle-fill"></i></button>
+                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" type="button" aria-label="{{ __('Informações') }}" data-bs-toggle="modal" data-bs-target="#modalInfoProducer{{ $p->id }}"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button>
                                         
                                         @if(auth()->user()->hasPermission('supplier_full'))
                                             <a href="{{ route('registries.suppliers.capture', ['producer', $p->id]) }}" class="btn btn-sm btn-white border btn-action shadow-sm {{ session('captured_producer_id') == $p->id ? 'bg-warning border-warning' : '' }}"><i class="bi bi-hand-index-thumb"></i></a>
@@ -110,9 +125,8 @@
                                     </div>
                                 </td>
                             </tr>
-                            @include('registries.suppliers.partials.modal_info_producer', ['p' => $p])
                             @empty
-                            <tr><td colspan="4" class="text-center py-4 text-muted">{{ __('Nenhum produtor encontrado.') }}</td></tr>
+                            <tr><td colspan="5" class="text-center py-4 text-muted">{{ __('Nenhum produtor encontrado.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -141,22 +155,28 @@
                 ])
                 <div class="table-responsive">
                     <table id="supplierFarmsTable" data-list-table class="table table-hover align-middle">
-                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>{{ __('Fazenda') }}</th><th>{{ __('Altitude') }}</th><th>{{ __('Localização') }}</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
+                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>ID</th><th>{{ __('Fazenda') }}</th><th>{{ __('Altitude') }}</th><th>{{ __('Localização') }}</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
                         <tbody>
                             @forelse($farms as $f)
                             <tr>
-                                <td class="fw-bold ps-3">{{ $f->name }}</td>
+                                <td data-sort-value="{{ $f->id }}">#{{ $f->id }}</td>
+                                <td data-sort-value="{{ $f->name }}">
+                                    <div class="fw-bold">{{ $f->name }}</div>
+                                    @include('registries.suppliers.partials.linked_summary', ['links' => $f->producers, 'icon' => 'bi-person'])
+                                    @include('registries.suppliers.partials.linked_summary', ['links' => $f->companies, 'icon' => 'bi-buildings'])
+                                </td>
                                 <td data-sort-value="{{ $f->altitude }}">{{ $f->altitude }}m</td>
                                 <td>{{ $f->city }}/{{ $f->state }}</td>
                                 <td class="text-end pe-4">
                                     <div class="btn-group-custom">
-                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" data-bs-toggle="modal" data-bs-target="#modalInfoFarm{{ $f->id }}"><i class="bi bi-info-circle-fill"></i></button>
+                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" type="button" aria-label="{{ __('Informações') }}" data-bs-toggle="modal" data-bs-target="#modalInfoFarm{{ $f->id }}"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button>
                                         
                                         @if(auth()->user()->hasPermission('supplier_full'))
                                             @if(session('captured_producer_id'))
-                                                <a href="{{ route('registries.suppliers.link', ['farm', $f->id]) }}" class="btn btn-sm btn-success btn-action shadow-sm text-white" title="{{ __('Vincular Produtor a esta Fazenda') }}">
-                                                    <i class="bi bi-link-45deg"></i>
-                                                </a>
+                                                @include('registries.suppliers.partials.link_button', [
+                                                    'type' => 'farm', 'id' => $f->id, 'label' => __('Vincular Produtor a esta Fazenda'),
+                                                    'alreadyLinked' => $f->producers->contains((int) session('captured_producer_id')),
+                                                ])
                                             @endif
                                             <a href="{{ route('registries.suppliers.capture', ['farm', $f->id]) }}" class="btn btn-sm btn-white border btn-action shadow-sm {{ session('captured_farm_id') == $f->id ? 'bg-warning border-warning' : '' }}"><i class="bi bi-hand-index-thumb"></i></a>
                                             <form action="{{ route('registries.suppliers.inactivate', ['farm', $f->id]) }}" method="POST">
@@ -171,9 +191,8 @@
                                     </div>
                                 </td>
                             </tr>
-                            @include('registries.suppliers.partials.modal_info_farm', ['f' => $f])
                             @empty
-                            <tr><td colspan="4" class="text-center py-4 text-muted">{{ __('Nenhuma fazenda encontrada.') }}</td></tr>
+                            <tr><td colspan="5" class="text-center py-4 text-muted">{{ __('Nenhuma fazenda encontrada.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -202,22 +221,32 @@
                 ])
                 <div class="table-responsive">
                     <table id="supplierCompaniesTable" data-list-table class="table table-hover align-middle">
-                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>{{ __('Nome') }}</th><th>{{ __('Tipo') }}</th><th>CNPJ</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
+                        <thead class="bg-light"><tr class="small text-muted text-uppercase"><th>ID</th><th>{{ __('Nome') }}</th><th>{{ __('Tipo') }}</th><th>CNPJ</th><th class="text-end pe-4" data-list-skip>{{ __('Ações') }}</th></tr></thead>
                         <tbody>
                             @forelse($companies as $c)
                             <tr>
-                                <td class="fw-bold ps-3">{{ $c->name }}</td>
+                                <td data-sort-value="{{ $c->id }}">#{{ $c->id }}</td>
+                                <td data-sort-value="{{ $c->name }}">
+                                    <div class="fw-bold">{{ $c->name }}</div>
+                                    @include('registries.suppliers.partials.linked_summary', [
+                                        'links' => $c->farms, 'icon' => 'bi-tree', 'via' => 'producers', 'viaLabel' => 'Produtores via fazenda: :names',
+                                    ])
+                                    @include('registries.suppliers.partials.linked_summary', [
+                                        'links' => $c->producers, 'icon' => 'bi-person', 'label' => 'Vínculo direto: :name',
+                                    ])
                                 <td>{{ $c->action_type }}</td>
                                 <td>{{ $c->cnpj ?? '---' }}</td>
                                 <td class="text-end pe-4">
                                     <div class="btn-group-custom">
-                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" data-bs-toggle="modal" data-bs-target="#modalInfoCompany{{ $c->id }}"><i class="bi bi-info-circle-fill"></i></button>
+                                        <button class="btn btn-sm btn-white border btn-action text-info shadow-sm" type="button" aria-label="{{ __('Informações') }}" data-bs-toggle="modal" data-bs-target="#modalInfoCompany{{ $c->id }}"><i class="bi bi-info-circle-fill" aria-hidden="true"></i></button>
                                         
                                         @if(auth()->user()->hasPermission('supplier_full'))
                                             @if(session('captured_producer_id') || session('captured_farm_id'))
-                                                <a href="{{ route('registries.suppliers.link', ['company', $c->id]) }}" class="btn btn-sm btn-success btn-action shadow-sm text-white" title="{{ __('Vincular Item a esta Empresa') }}">
-                                                    <i class="bi bi-link-45deg"></i>
-                                                </a>
+                                                @include('registries.suppliers.partials.link_button', [
+                                                    'type' => 'company', 'id' => $c->id, 'label' => __('Vincular Item a esta Empresa'),
+                                                    'alreadyLinked' => $c->producers->contains((int) session('captured_producer_id'))
+                                                        || $c->farms->contains((int) session('captured_farm_id')),
+                                                ])
                                             @endif
                                             <form action="{{ route('registries.suppliers.inactivate', ['company', $c->id]) }}" method="POST">
                                                 @csrf @method('PATCH')
@@ -230,9 +259,8 @@
                                     </div>
                                 </td>
                             </tr>
-                            @include('registries.suppliers.partials.modal_info_company', ['c' => $c])
                             @empty
-                            <tr><td colspan="4" class="text-center py-4 text-muted">{{ __('Nenhuma empresa encontrada.') }}</td></tr>
+                            <tr><td colspan="5" class="text-center py-4 text-muted">{{ __('Nenhuma empresa encontrada.') }}</td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -243,7 +271,18 @@
 </div>
 
 {{-- Inclusão dos Partials --}}
-@include('registries.suppliers.partials.modals_create')
+@foreach($producers as $p)
+    @include('registries.suppliers.partials.modal_info_producer')
+@endforeach
+@foreach($farms as $f)
+    @include('registries.suppliers.partials.modal_info_farm')
+@endforeach
+@foreach($companies as $c)
+    @include('registries.suppliers.partials.modal_info_company')
+@endforeach
+@if(auth()->user()->hasPermission('supplier_full'))
+    @include('registries.suppliers.partials.modals_create')
+@endif
 @include('registries.suppliers.partials.filter')
 
 <script>

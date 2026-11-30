@@ -2,193 +2,309 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Producer;
-use App\Models\Farm;
 use App\Models\Company;
+use App\Models\Farm;
+use App\Models\Producer;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class SupplierController extends Controller
 {
-public function index(Request $request)
-{
-    $search = $request->query('search');
-    $filterType = $request->query('filter_type');
-    $activeTab = $request->query('tab', 'producers');
-    if (!in_array($activeTab, ['producers', 'farms', 'companies'], true)) {
-        $activeTab = 'producers';
-    }
+    private const TYPES = [
+        'producer' => ['model' => Producer::class, 'tab' => 'producers'],
+        'farm' => ['model' => Farm::class, 'tab' => 'farms'],
+        'company' => ['model' => Company::class, 'tab' => 'companies'],
+    ];
 
-    if ($filterType) {
-        switch ($filterType) {
-            case 'producer': $activeTab = 'producers'; break;
-            case 'farm':     $activeTab = 'farms';     break;
-            case 'company':  $activeTab = 'companies'; break;
+    private const LINK_TARGETS = [
+        'producer' => ['farm', 'company'],
+        'farm' => ['company'],
+    ];
+
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('supplier_view') || $user->hasPermission('supplier_full'), 403);
+        $activeTab = $this->tab($request->query('filter_type'), $request->query('tab', 'producers'));
+        $companyId = $user->main_company_id;
+        $linked = function ($relation) use ($companyId) {
+            $related = $relation->getRelated();
+            return $relation->wherePivot('main_company_id', $companyId)
+                ->where($related->qualifyColumn('main_company_id'), $companyId)
+                ->where($related->qualifyColumn('is_active'), true)
+                ->orderBy($related->qualifyColumn('name'))->distinct();
+        };
+
+        $producersQuery = $this->suppliers($request, 'producer')->with([
+            'farms' => $linked, 'farms.companies' => $linked, 'companies' => $linked, 'samples',
+        ]);
+        $farmsQuery = $this->suppliers($request, 'farm')->with([
+            'producers' => $linked, 'companies' => $linked, 'samples',
+        ]);
+        $companiesQuery = $this->suppliers($request, 'company')->with([
+            'farms' => $linked, 'farms.producers' => $linked, 'producers' => $linked, 'samples',
+        ]);
+
+        if ($search = $request->query('search')) {
+            $producersQuery->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('cpf', 'like', "%{$search}%"));
+            $farmsQuery->where(fn ($q) => $q->where('name', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
+            $companiesQuery->where(fn ($q) => $q->where('name', 'like', "%{$search}%")
+                ->orWhere('cnpj', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
         }
+        if ($request->filled('filter_state')) {
+            $farmsQuery->where('state', 'like', "%{$request->filter_state}%");
+            $companiesQuery->where('state', 'like', "%{$request->filter_state}%");
+        }
+        if ($request->filled('filter_intl')) {
+            $farmsQuery->where('is_international', true);
+            $companiesQuery->where('is_international', true);
+        }
+        if ($request->filled('filter_altitude')) {
+            $farmsQuery->where('altitude', '>=', $request->filter_altitude);
+        }
+        if ($request->filled('filter_variety')) {
+            $farmsQuery->where('varieties_tags', 'like', "%{$request->filter_variety}%");
+        }
+        if ($request->filled('filter_action')) {
+            $companiesQuery->where('action_type', $request->filter_action);
+        }
+
+        $producers = $producersQuery->latest()->get();
+        $farms = $farmsQuery->latest()->get();
+        $companies = $companiesQuery->latest()->get();
+        $latestEdits = DB::table('supplier_changes')
+            ->whereIn('id', DB::table('supplier_changes')->selectRaw('MAX(id)')
+                ->where('main_company_id', $companyId)
+                ->where('action', 'updated')
+                ->groupBy('supplier_type', 'supplier_id'))
+            ->get()->keyBy(fn ($change) => $change->supplier_type . ':' . $change->supplier_id);
+
+        return view('registries.suppliers.index', compact('producers', 'farms', 'companies', 'activeTab', 'latestEdits'));
     }
 
-    // --- PRODUTORES ---
-    $producersQuery = Producer::where('is_active', true)->with(['farms', 'companies', 'samples']);
-    if ($search) {
-        $producersQuery->where(function($q) use ($search) {
-            $q->where('name', 'LIKE', "%{$search}%")->orWhere('cpf', 'LIKE', "%{$search}%");
-        });
-    }
-    // O filtro de origem internacional se aplica aos cadastros de fazenda e empresa.
-    $producers = $producersQuery->latest()->get();
-
-    // --- FAZENDAS ---
-    $farmsQuery = Farm::where('is_active', true)->with(['producers', 'companies', 'samples']);
-    if ($search) {
-        $farmsQuery->where(fn ($query) => $query->where('name', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
-    }
-    if ($request->filled('filter_state')) $farmsQuery->where('state', 'LIKE', "%{$request->filter_state}%");
-    
-    if ($request->filled('filter_intl')) $farmsQuery->where('is_international', true);
-    
-    if ($request->filled('filter_altitude')) $farmsQuery->where('altitude', '>=', $request->filter_altitude);
-    if ($request->filled('filter_variety')) $farmsQuery->where('varieties_tags', 'LIKE', "%{$request->filter_variety}%");
-    $farms = $farmsQuery->latest()->get();
-
-    // --- EMPRESAS ---
-    $companiesQuery = Company::where('is_active', true)->with(['farms', 'producers', 'samples']);
-    if ($search) {
-        $companiesQuery->where(fn ($query) => $query->where('name', 'like', "%{$search}%")
-            ->orWhere('cnpj', 'like', "%{$search}%")->orWhere('city', 'like', "%{$search}%"));
-    }
-    if ($request->filled('filter_state')) $companiesQuery->where('state', 'LIKE', "%{$request->filter_state}%");
-    if ($request->filled('filter_action')) $companiesQuery->where('action_type', $request->filter_action);
-    
-    if ($request->filled('filter_intl')) $companiesQuery->where('is_international', true);
-    
-    $companies = $companiesQuery->latest()->get();
-
-    return view('registries.suppliers.index', compact('producers', 'farms', 'companies', 'activeTab'));
-}
-
-    /**
-     * Busca dinâmica para autocomplete de fornecedores (Lote Verde).
-     */
     public function search(Request $request)
     {
-        $q = $request->get('search');
+        $query = $request->get('search');
         $results = [];
-
-        // Busca em Empresas
-        $companies = Company::where('is_active', 1)->where('name', 'LIKE', "%{$q}%")->limit(5)->get();
-        foreach ($companies as $c) { 
-            $results[] = ['id' => $c->id, 'type' => 'App\Models\Company', 'name' => $c->name, 'label' => 'Empresa']; 
-        }
-
-        // Busca em Produtores
-        $producers = Producer::where('is_active', 1)->where('name', 'LIKE', "%{$q}%")->limit(5)->get();
-        foreach ($producers as $p) { 
-            $results[] = ['id' => $p->id, 'type' => 'App\Models\Producer', 'name' => $p->name, 'label' => 'Produtor']; 
-        }
-
-        // Busca em Fazendas
-        $farms = Farm::where('is_active', 1)->where('name', 'LIKE', "%{$q}%")->limit(5)->get();
-        foreach ($farms as $f) { 
-            $results[] = ['id' => $f->id, 'type' => 'App\Models\Farm', 'name' => $f->name, 'label' => 'Fazenda']; 
+        foreach (['company' => 'Empresa', 'producer' => 'Produtor', 'farm' => 'Fazenda'] as $type => $label) {
+            $matches = $this->suppliers($request, $type)->where('name', 'like', "%{$query}%")->limit(5)->get();
+            foreach ($matches as $supplier) {
+                $results[] = ['id' => $supplier->id, 'type' => get_class($supplier), 'name' => $supplier->name, 'label' => $label];
+            }
         }
 
         return response()->json($results);
     }
 
-    public function inactivate(Request $request, $type, $id)
+    public function inactivate(Request $request, string $type, int $id)
     {
-        switch ($type) {
-            case 'producer': $model = Producer::class; break;
-            case 'farm':     $model = Farm::class;     break;
-            case 'company':  $model = Company::class;  break;
-            default: return redirect()->back()->with('error', __('Tipo inválido.'));
-        }
+        $item = $this->suppliers($request, $type)->findOrFail($id);
+        $item->update(['is_active' => false]);
 
-        $item = $model::findOrFail($id);
-        $item->is_active = 0;
-        $item->save();
-        return redirect()->route('registries.suppliers.index', ['tab' => $request->tab ?? 'producers'])->with('success', __('Removido!'));
+        return $this->backToTab($type)->with('success', __('Removido!'));
     }
 
-    public function storeProducer(Request $request) 
-    { 
-        Producer::create($request->all()); 
-        return redirect()->route('registries.suppliers.index', ['tab' => 'producers']); 
+    public function storeProducer(Request $request)
+    {
+        return $this->store($request, 'producer');
     }
 
-    public function storeFarm(Request $request) 
-    { 
-        $data = $request->all(); 
-        $data['is_international'] = $request->has('is_international'); 
-        
-        if($data['is_international']) {
-            $data['city'] = $request->city_ext;
-            $data['state'] = null;
-        }
-
-        Farm::create($data); 
-        return redirect()->route('registries.suppliers.index', ['tab' => 'farms']); 
+    public function storeFarm(Request $request)
+    {
+        return $this->store($request, 'farm');
     }
 
-    public function storeCompany(Request $request) 
-    { 
-        $data = $request->all(); 
-        $data['is_international'] = $request->has('is_international'); 
-        
-        if($data['is_international']) {
-            $data['city'] = $request->city_ext;
-            $data['state'] = null;
-        }
-
-        Company::create($data); 
-        return redirect()->route('registries.suppliers.index', ['tab' => 'companies']); 
-    }
-    
-    public function capture($type, $id) {
-        $this->clearCaptureInternal();
-        $item = ($type == 'producer') ? Producer::findOrFail($id) : Farm::findOrFail($id);
-        session(["captured_{$type}_id" => $id, 'captured_name' => $item->name]);
-        return redirect()->back();
+    public function storeCompany(Request $request)
+    {
+        return $this->store($request, 'company');
     }
 
-    public function clearCapture() { $this->clearCaptureInternal(); return redirect()->back(); }
-
-    private function clearCaptureInternal() {
-        session()->forget(['captured_producer_id', 'captured_farm_id', 'captured_name']);
-    }
-
-public function link($targetType, $targetId) {
-    $mainCompanyId = auth()->user()->main_company_id;
-
-    // Caso 1: Vinculando Produtor a uma Fazenda
-    if (session('captured_producer_id') && $targetType == 'farm') {
-        DB::table('origin_links')->insert([
-            'main_company_id' => $mainCompanyId,
-            'producer_id'     => session('captured_producer_id'),
-            'farm_id'         => $targetId,
-            'created_at'      => now(),
-            'updated_at'      => now()
-        ]);
-        
-        $this->clearCaptureInternal();
-        return redirect()->route('registries.suppliers.index', ['tab' => 'farms'])->with('success', __('Vinculado!'));
-    }
-
-    // Caso 2: Vinculando Produtor ou Fazenda a uma Empresa
-    if ((session('captured_producer_id') || session('captured_farm_id')) && $targetType == 'company') {
-        DB::table('origin_links')->insert([
-            'main_company_id' => $mainCompanyId,
-            'producer_id'     => session('captured_producer_id'),
-            'farm_id'         => session('captured_farm_id'),
-            'company_id'      => $targetId,
-            'created_at'      => now(),
-            'updated_at'      => now()
+    private function store(Request $request, string $type)
+    {
+        $model = self::TYPES[$type]['model'];
+        $model::create($this->supplierData($request, $type) + [
+            'main_company_id' => $request->user()->main_company_id,
         ]);
 
-        $this->clearCaptureInternal();
-        return redirect()->route('registries.suppliers.index', ['tab' => 'companies'])->with('success', __('Vinculado!'));
+        return $this->backToTab($type);
     }
 
-    return redirect()->back()->with('error', __('Ação inválida.'));
-}
+    public function update(Request $request, string $type, int $id)
+    {
+        DB::transaction(function () use ($request, $type, $id) {
+            $supplier = $this->suppliers($request, $type)->lockForUpdate()->findOrFail($id);
+            $supplier->fill($this->supplierData($request, $type, $supplier));
+            if ($supplier->isDirty()) {
+                $fields = array_keys($supplier->getDirty());
+                $supplier->save();
+                $this->recordChange($request, 'updated', $type, $id, ['fields' => json_encode($fields)]);
+            }
+        });
+
+        $request->session()->flash('success', __('Fornecedor atualizado.'));
+        if ($request->expectsJson()) {
+            return response()->json(['redirect' => route('registries.suppliers.index', ['tab' => $this->tab($type)], false)]);
+        }
+
+        return $this->backToTab($type);
+    }
+
+    public function capture(Request $request, string $type, int $id)
+    {
+        abort_unless(isset(self::LINK_TARGETS[$type]), 404);
+        $supplier = $this->suppliers($request, $type)->findOrFail($id);
+        $this->forgetCapture($request);
+        $request->session()->put(["captured_{$type}_id" => $supplier->id, 'captured_name' => $supplier->name]);
+
+        return back();
+    }
+
+    public function clearCapture(Request $request)
+    {
+        $this->forgetCapture($request);
+
+        return back();
+    }
+
+    public function link(Request $request, string $type, int $id)
+    {
+        $sourceType = $request->session()->has('captured_producer_id') ? 'producer' : 'farm';
+        $sourceId = $request->session()->get("captured_{$sourceType}_id");
+        if (!$sourceId || !in_array($type, self::LINK_TARGETS[$sourceType], true)) {
+            return back()->with('error', __('Ação inválida.'));
+        }
+
+        $created = DB::transaction(function () use ($request, $sourceType, $sourceId, $type, $id) {
+            $pair = $this->lockPair($request, $sourceType, $sourceId, $type, $id);
+            if (DB::table('origin_links')->where($pair)->exists()) {
+                return false;
+            }
+
+            DB::table('origin_links')->insert($pair + ['created_at' => now(), 'updated_at' => now()]);
+            $this->recordChange($request, 'linked', $sourceType, $sourceId, ['related_type' => $type, 'related_id' => $id]);
+
+            return true;
+        }, 3);
+
+        if (!$created) {
+            return back()->with('error', __('Esse vínculo já existe.'));
+        }
+
+        $this->forgetCapture($request);
+
+        return $this->backToTab($type)->with('success', __('Vinculado!'));
+    }
+
+    public function unlink(Request $request, string $sourceType, int $sourceId, string $targetType, int $targetId)
+    {
+        $removed = DB::transaction(function () use ($request, $sourceType, $sourceId, $targetType, $targetId) {
+            $pair = $this->lockPair($request, $sourceType, $sourceId, $targetType, $targetId);
+            if (!DB::table('origin_links')->where($pair)->delete()) {
+                return false;
+            }
+            $this->recordChange($request, 'unlinked', $sourceType, $sourceId, [
+                'related_type' => $targetType, 'related_id' => $targetId,
+            ]);
+
+            return true;
+        }, 3);
+
+        return $removed
+            ? back()->with('success', __('Vínculo removido.'))
+            : back()->with('error', __('Esse vínculo já foi removido.'));
+    }
+
+    private function lockPair(Request $request, string $sourceType, int $sourceId, string $targetType, int $targetId): array
+    {
+        abort_unless(in_array($targetType, self::LINK_TARGETS[$sourceType] ?? [], true), 404);
+        // Criação e remoção adquirem os bloqueios na mesma ordem, inclusive em solicitações simultâneas.
+        $this->suppliers($request, $sourceType)->lockForUpdate()->findOrFail($sourceId);
+        $this->suppliers($request, $targetType)->lockForUpdate()->findOrFail($targetId);
+
+        return array_replace(
+            ['main_company_id' => $request->user()->main_company_id, 'producer_id' => null, 'farm_id' => null, 'company_id' => null],
+            [$sourceType . '_id' => $sourceId, $targetType . '_id' => $targetId]
+        );
+    }
+
+    private function suppliers(Request $request, string $type)
+    {
+        abort_unless(isset(self::TYPES[$type]), 404);
+        $model = self::TYPES[$type]['model'];
+
+        return $model::where('main_company_id', $request->user()->main_company_id)->where('is_active', true);
+    }
+
+    private function supplierData(Request $request, string $type, ?Model $supplier = null): array
+    {
+        $rules = ['name' => $type === 'company' ? 'required|string|max:150' : 'required|string|max:255'];
+        if ($type === 'producer') {
+            return $request->validate($rules + ['cpf' => 'nullable|string|max:255', 'contact' => 'nullable|string|max:255']);
+        }
+
+        $rules += [
+            'is_international' => 'sometimes|boolean', 'city' => 'nullable|string|max:255', 'city_ext' => 'nullable|string|max:255',
+            'state' => 'nullable|string|max:2', 'country' => 'nullable|string|max:255',
+        ];
+        if ($type === 'farm') {
+            $rules += ['altitude' => 'required|numeric|between:-999999.99,999999.99', 'district' => 'nullable|string|max:255', 'varieties_tags' => 'nullable|string|max:16000'];
+        } else {
+            $cnpj = Rule::unique('companies', 'cnpj');
+            if ($supplier) {
+                $cnpj->ignore($supplier->id);
+            }
+            $rules += [
+                'action_type' => 'nullable|string|max:255', 'cnpj' => ['nullable', 'string', 'max:20', $cnpj],
+                'contact' => 'nullable|string|max:255',
+            ];
+        }
+
+        $data = $request->validate($rules);
+        $data['is_international'] = $request->boolean('is_international', $supplier?->is_international ?? false);
+        if ($data['is_international']) {
+            if (array_key_exists('city_ext', $data)) {
+                $data['city'] = $data['city_ext'];
+            }
+            $data['state'] = null;
+        } elseif ($supplier?->is_international) {
+            $data['country'] = null;
+            if ($type === 'farm') {
+                $data['district'] = null;
+            }
+        }
+        unset($data['city_ext']);
+
+        return $data;
+    }
+
+    private function recordChange(Request $request, string $action, string $type, int $id, array $details): void
+    {
+        $actor = $request->user();
+        DB::table('supplier_changes')->insert($details + [
+            'main_company_id' => $actor->main_company_id,
+            'actor_id' => $actor->id,
+            'actor_name' => $actor->name,
+            'supplier_type' => $type,
+            'supplier_id' => $id,
+            'action' => $action,
+            'created_at' => now(),
+        ]);
+    }
+
+    private function tab(?string $type, string $fallback = 'producers'): string
+    {
+        return self::TYPES[$type]['tab'] ?? (in_array($fallback, array_column(self::TYPES, 'tab'), true) ? $fallback : 'producers');
+    }
+
+    private function backToTab(string $type)
+    {
+        return redirect()->route('registries.suppliers.index', ['tab' => $this->tab($type)]);
+    }
+
+    private function forgetCapture(Request $request): void
+    {
+        $request->session()->forget(['captured_producer_id', 'captured_farm_id', 'captured_name']);
+    }
 }

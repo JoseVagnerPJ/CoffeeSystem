@@ -23,13 +23,17 @@ class RoastController extends Controller
         $machines = $this->company(Machine::class)->where('is_active', true)
             ->withMax('cleaningLogs', 'cleaned_at')->withCasts(['cleaning_logs_max_cleaned_at' => 'datetime'])
             ->orderBy('id')->get();
-        $demands = $this->company(RoastDemand::class)
-            ->with(['lot.locations', 'machine', 'mestre', 'batches', 'sensoryProfile'])
-            ->orderBy('position')->orderBy('id')->get();
+        $demandsByMachine = $this->company(RoastDemand::class)
+            ->whereIn('machine_id', $machines->modelKeys())
+            ->with([
+                'lot' => fn ($query) => $query->without(['attachments', 'locations', 'sensoryProfile'])->select(['id', 'reference']),
+                'machine', 'mestre', 'batches', 'sensoryProfile',
+            ])
+            ->orderBy('position')->orderBy('id')->get()->groupBy('machine_id');
         $selectedMachine = $machines->firstWhere('id', (int) $request->query('machine_id')) ?? $machines->first();
         $canOperate = $request->user()->hasPermission('roast_full');
 
-        return view('roasting.index', compact('machines', 'demands', 'selectedMachine', 'canOperate'));
+        return view('roasting.index', compact('machines', 'demandsByMachine', 'selectedMachine', 'canOperate'));
     }
 
     public function getStats(Request $request)

@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@section('workspace-jquery', '1')
 
 @section('title', __('Perfis Sensoriais'))
 
@@ -121,7 +122,7 @@
 
 @push('scripts')
 <script>
-    $(document).ready(function() {
+    document.addEventListener('DOMContentLoaded', function() {
         $(document).on('click', '.btn-view-profile', function() {
             var profileId = $(this).data('id');
             var modalContent = $('#modalViewProfileContent');

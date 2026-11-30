@@ -53,7 +53,7 @@ class CuppingProfileController extends Controller
 
         $data = $request->only(['name', 'description']);
 
-        $profile->update(array_merge($data, $this->checkboxValues($request)));
+        $profile->update($profile->preset ? $data : array_merge($data, $this->checkboxValues($request)));
 
         return redirect()->route('registries.cupping-profiles.index')
             ->with('success', __('Perfil atualizado com sucesso!'));
@@ -66,6 +66,10 @@ class CuppingProfileController extends Controller
     {
         $profile = CuppingProfile::where('main_company_id', Auth::user()->main_company_id)
             ->findOrFail($id);
+
+        if ($profile->preset) {
+            return back()->with('error', __('Os perfis padrão ficam disponíveis para todas as empresas.'));
+        }
 
         if ($profile->main_company_id !== Auth::user()->main_company_id) {
             return back()->with('error', __('Ação não autorizada.'));

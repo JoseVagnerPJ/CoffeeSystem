@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Auth;
 use App\Support\OperationalTime;
+use App\Support\ScaProtocolPdf;
+use Illuminate\Validation\Rule;
 
 class LaboratoryController extends Controller
 {
@@ -36,8 +38,15 @@ class LaboratoryController extends Controller
         unset($filters['search']);
         $labFilters = array_filter($filters, static fn ($value) => $value !== null && $value !== '');
 
+        $scoreColumns = array_merge(['cupping_item_id', 'is_invalid', 'final_score', 'defects',
+            'quick_score', 'beverage_classification', 'affected_cups', 'prepared_cups'], array_values(CuppingProfile::SCORE_FIELDS));
         $query = CuppingSession::query()
-            ->with(['items.sample', 'items.evaluations', 'profile'])
+            ->with([
+                'items:id,cupping_session_id,sample_id,position,nickname,is_avulso',
+                'items.sample:id,name',
+                'items.evaluations' => fn ($query) => $query->select($scoreColumns),
+                'profile',
+            ])
             ->withCount([
                 'items', 
                 'users', 
@@ -87,7 +96,7 @@ class LaboratoryController extends Controller
         }
         if (isset($labFilters['min_score']) || isset($labFilters['max_score'])) {
             $sessions = $sessions->filter(function ($session) use ($labFilters) {
-                $score = $session->items->flatMap(fn ($item) => $item->evaluations)->avg('final_score');
+                $score = $session->items->flatMap(fn ($item) => $item->evaluations)->avg('report_score');
 
                 return $score !== null
                     && $score >= ($labFilters['min_score'] ?? 0)
@@ -99,31 +108,54 @@ class LaboratoryController extends Controller
         $totalCups = $sessions->sum('items_count');
         
         $maxScore = Cup::where('main_company_id', $companyId)
+            ->where('is_invalid', false)
             ->max('final_score') ?? 0;
 
-        $filter = $request->get('chart_filter', 'M'); 
+        $filter = $request->get('chart_filter', 'M');
+        if (!in_array($filter, ['D', 'S', 'M'], true)) {
+            $filter = 'M';
+        }
+        $stats = $this->activityStats($companyId, $filter);
+
+        return view('laboratory.index', compact(
+            'sessions', 'totalSessions', 'totalCups',
+            'maxScore', 'stats', 'filter', 'profiles', 'defaultProfileId', 'labFilters', 'labSearch'
+        ));
+    }
+
+    private function activityStats(int $companyId, string $filter): array
+    {
         $now = OperationalTime::now();
         $hourly = $filter === 'D';
         $points = $hourly ? 24 : ($filter === 'S' ? 7 : 30);
         $anchor = $hourly ? $now->startOfHour()->utc() : $now->startOfDay();
+        $first = $hourly ? $anchor->subHours($points - 1) : $anchor->subDays($points - 1);
+        $end = $hourly ? $anchor->addHour() : $anchor->addDay();
         $stats = [];
-        for ($i = $points - 1; $i >= 0; $i--) {
-            $start = $hourly ? $anchor->subHours($i) : $anchor->subDays($i);
-            $end = $hourly ? $start->addHour() : $start->addDay();
-            $sessionsInPeriod = CuppingSession::select('id')->where('created_at', '>=', $start->utc())
-                ->where('created_at', '<', $end->utc());
-            $counts = $sessionsInPeriod->withCount('items')->get();
-            $stats[] = [
+        for ($i = 0; $i < $points; $i++) {
+            $start = $hourly ? $first->addHours($i) : $first->addDays($i);
+            $bucket = $hourly ? $i : $start->toDateString();
+            $stats[$bucket] = [
                 'label' => OperationalTime::local($start)->format($hourly ? 'H:00' : __('d/m')),
-                'sessions_count' => $counts->count(),
-                'cups_count' => $counts->sum('items_count'),
+                'sessions_count' => 0,
+                'cups_count' => 0,
             ];
         }
 
-        return view('laboratory.index', compact(
-            'sessions', 'totalSessions', 'totalCups', 
-            'maxScore', 'stats', 'filter', 'profiles', 'defaultProfileId', 'labFilters', 'labSearch'
-        ));
+        $sessions = CuppingSession::where('main_company_id', $companyId)
+            ->select('id', 'created_at')->withCount('items')
+            ->where('created_at', '>=', $first->utc())
+            ->where('created_at', '<', $end->utc())
+            ->cursor();
+        foreach ($sessions as $session) {
+            $bucket = $hourly
+                ? intdiv($session->created_at->timestamp - $first->timestamp, 3600)
+                : OperationalTime::local($session->created_at)->toDateString();
+            $stats[$bucket]['sessions_count']++;
+            $stats[$bucket]['cups_count'] += $session->items_count;
+        }
+
+        return array_values($stats);
     }
 
     public function searchSamples(Request $request)
@@ -163,7 +195,8 @@ class LaboratoryController extends Controller
     {
         $request->validate([
             'title' => 'required|string|max:255',
-            'cupping_profile_id' => 'required|exists:cupping_profiles,id',
+            'cupping_profile_id' => ['required', 'integer', Rule::exists('cupping_profiles', 'id')
+                ->where('main_company_id', $request->user()->main_company_id)],
             'items' => 'required|array|min:1',
         ]);
 
@@ -247,48 +280,73 @@ class LaboratoryController extends Controller
         return view('laboratory.partials.modal_cupping_info', compact('item', 'isMasked')); 
     }
 
-public function generatePdf(Request $request, $id)
-{
-    $target = $request->query('target');
-    if (!$target) return abort(400, __('Provador não selecionado.'));
+    public function generatePdf(Request $request, ScaProtocolPdf $protocolPdf, $id)
+    {
+        $user = $request->user();
+        abort_unless($user->hasPermission('lab_view') || $user->hasPermission('lab_full'), 403);
+        $target = $request->query('target');
+        abort_unless(is_string($target) && preg_match('/^(user|visitor)_([1-9][0-9]*)$/D', $target, $matches),
+            400, __('Provador não selecionado.'));
+        [, $type, $evaluatorId] = $matches;
 
-    $parts = explode('_', $target);
-    $type = $parts[0]; 
-    $evaluatorId = $parts[1];
+        $mesa = CuppingSession::where('main_company_id', $user->main_company_id)
+            ->with(['profile', 'mainCompany'])->findOrFail($id);
+        $profile = $mesa->profile;
+        $query = Cup::where('main_company_id', $mesa->main_company_id)
+            ->whereHas('item', fn ($items) => $items->where('cupping_session_id', $mesa->id)
+                ->where('main_company_id', $mesa->main_company_id));
+        $completeProfile = $profile->supportsScaForm();
+        $cupItemId = $request->query('cupping_item_id');
+        abort_if($profile->isQuick() && !$request->query->has('cupping_item_id'), 404);
+        if ($request->query->has('cupping_item_id')) {
+            abort_unless($completeProfile || $profile->isQuick(), 404);
+            abort_unless(is_string($cupItemId) && preg_match('/^[1-9][0-9]*$/D', $cupItemId), 400, __('Xícara inválida.'));
+            $query->where('cupping_item_id', $cupItemId);
+        }
 
-    $mesa = CuppingSession::where('main_company_id', $request->user()->main_company_id)
-        ->with(['profile', 'mainCompany'])->findOrFail($id);
-    $profile = $mesa->profile;
-    
-    if ($type === 'user') {
-        $evaluator = User::where('main_company_id', $mesa->main_company_id)->findOrFail($evaluatorId);
-        $query = \App\Models\Cup::where('user_id', $evaluatorId);
-    } else {
-        $evaluator = $mesa->visitors()->findOrFail($evaluatorId);
-        $query = Cup::whereNull('user_id')->where('visitor_cpf', $evaluator->cpf);
-    }
+        if ($type === 'user') {
+            $evaluator = User::where('main_company_id', $mesa->main_company_id)->findOrFail($evaluatorId);
+            $query->where('user_id', $evaluatorId);
+        } else {
+            $evaluator = $mesa->visitors()->findOrFail($evaluatorId);
+            $query->forVisitor($evaluator);
+        }
 
-    $evaluations = $query->whereHas('item', function($q) use ($id) {
-            $q->where('cupping_session_id', $id);
-        })
-        ->with(['item.sample', 'tags'])
-        ->get();
+        $evaluations = $query->with(['item.sample', 'tags'])->orderBy('id')->get()->sortBy('item.position');
+        if ($cupItemId !== null && $profile->isQuick()) {
+            $evaluations = $evaluations->filter(fn (Cup $cup) => $cup->hasCompleteSca());
+        }
+        if ($completeProfile || $profile->isQuick()) {
+            abort_if($evaluations->isEmpty(), 404, __('Nenhuma avaliação registrada para este provador.'));
+            $filename = 'Ficha_SCA_Mesa_' . $mesa->id;
+            if ($cupItemId === null) {
+                $mesa->load(['items' => fn ($items) => $items->orderBy('position')->orderBy('id')]);
+            } else {
+                $evaluations = $evaluations->slice(-1);
+                $item = $evaluations->first()->item;
+                $mesa->setRelation('items', $item->newCollection([$item]));
+                $filename .= '_Xicara_' . $item->position;
+            }
 
-    // A ficha atribui nota 10 aos atributos desativados no perfil da mesa.
-    foreach ($evaluations as $cup) {
-        foreach (CuppingProfile::SCORE_FIELDS as $profileKey => $cupKey) {
-            if (isset($profile->$profileKey) && !$profile->$profileKey) {
-                $cup->$cupKey = 10.0;
+            return response($protocolPdf->render($mesa, $evaluator->name, $evaluations), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="' . $filename . '.pdf"',
+                'Cache-Control' => 'private, no-store',
+            ]);
+        }
+
+        foreach ($evaluations as $cup) {
+            foreach (CuppingProfile::SCORE_FIELDS as $profileKey => $cupKey) {
+                if (isset($profile->$profileKey) && !$profile->$profileKey) {
+                    $cup->$cupKey = 10.0;
+                }
             }
         }
+
+        return Pdf::loadView('pdf.sca_form', [
+            'mesa' => $mesa,
+            'user' => $evaluator,
+            'evaluations' => $evaluations,
+        ])->setPaper('a4', 'landscape')->stream("Relatorio_SCA_Mesa_{$id}.pdf");
     }
-
-    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.sca_form', [
-        'mesa' => $mesa,
-        'user' => $evaluator,
-        'evaluations' => $evaluations,
-    ])->setPaper('a4', 'landscape');
-
-    return $pdf->stream("Relatorio_SCA_Mesa_{$id}.pdf");
-}
 }

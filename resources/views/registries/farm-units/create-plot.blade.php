@@ -86,7 +86,7 @@
                 area.disabled = !toggle.checked;
             });
             @if($hasErrors)
-                bootstrap.Modal.getOrCreateInstance(modal).show();
+                document.addEventListener('DOMContentLoaded', () => bootstrap.Modal.getOrCreateInstance(modal).show());
             @endif
         })();
     </script>

@@ -1,5 +1,5 @@
 <div class="modal fade" id="modalAddProfile" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow" style="border-radius: 15px;">
             <div class="modal-header border-0 ps-4 pt-4">
                 <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">
@@ -38,8 +38,8 @@
                         @endphp
                         @foreach($fields as $key => $label)
                         <div class="col-md-4 col-6">
-                            <div class="form-check form-switch p-2 border rounded bg-white shadow-xs">
-                                <input class="form-check-input ms-0 me-2" type="checkbox" name="{{ $key }}" id="{{ $key }}" value="1" checked>
+                            <div class="form-check form-switch d-flex align-items-center gap-2 h-100 p-2 border rounded attribute-panel shadow-xs">
+                                <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="{{ $key }}" id="{{ $key }}" value="1" checked>
                                 <label class="form-check-label small fw-medium" for="{{ $key }}">{{ $label }}</label>
                             </div>
                         </div>
@@ -51,33 +51,33 @@
                     </h6>
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <div class="form-check form-switch p-2 border rounded bg-white shadow-xs">
-                                <input class="form-check-input ms-0 me-2" type="checkbox" name="show_roast_level" id="show_roast_level" value="1" checked>
+                            <div class="form-check form-switch d-flex align-items-center gap-2 h-100 p-2 border rounded attribute-panel shadow-xs">
+                                <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_roast_level" id="show_roast_level" value="1" checked>
                                 <label class="form-check-label small fw-medium" for="show_roast_level">{{ __('Habilitar Nível de Torra') }}</label>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <div class="form-check form-switch p-2 border rounded bg-white shadow-xs">
-                                <input class="form-check-input ms-0 me-2" type="checkbox" name="show_fragrance_scales" id="show_fragrance_scales" value="1" checked>
+                            <div class="form-check form-switch d-flex align-items-center gap-2 h-100 p-2 border rounded attribute-panel shadow-xs">
+                                <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_fragrance_scales" id="show_fragrance_scales" value="1" checked>
                                 <label class="form-check-label small fw-medium" for="show_fragrance_scales">{{ __('Réguas de Aroma (Seco/Quebra)') }}</label>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <div class="form-check form-switch p-2 border rounded bg-white shadow-xs">
-                                <input class="form-check-input ms-0 me-2" type="checkbox" name="show_intensity_scales" id="show_intensity_scales" value="1" checked>
+                            <div class="form-check form-switch d-flex align-items-center gap-2 h-100 p-2 border rounded attribute-panel shadow-xs">
+                                <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_intensity_scales" id="show_intensity_scales" value="1" checked>
                                 <label class="form-check-label small fw-medium" for="show_intensity_scales">{{ __('Réguas de Intensidade (Acidez/Corpo)') }}</label>
                             </div>
                         </div>
                         <div class="col-md-6">
-                            <div class="form-check form-switch p-2 border rounded bg-white shadow-xs">
-                                <input class="form-check-input ms-0 me-2" type="checkbox" name="show_defect_details" id="show_defect_details" value="1" checked>
+                            <div class="form-check form-switch d-flex align-items-center gap-2 h-100 p-2 border rounded attribute-panel shadow-xs">
+                                <input class="form-check-input m-0 flex-shrink-0" type="checkbox" name="show_defect_details" id="show_defect_details" value="1" checked>
                                 <label class="form-check-label small fw-medium" for="show_defect_details">{{ __('Cálculo de Defeitos Detalhado') }}</label>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="modal-footer border-0 p-4 bg-light-subtle" style="border-radius: 0 0 15px 15px;">
+                <div class="modal-footer p-4">
                     <button type="button" class="btn btn-outline-dark fw-bold px-4" data-bs-dismiss="modal">{{ __('Cancelar') }}</button>
                     <button type="submit" class="btn btn-dark fw-bold px-4 shadow-sm" style="background-color: var(--coffee-brown);">
                         <i class="bi bi-save me-2"></i>{{ __('Gravar Perfil') }}

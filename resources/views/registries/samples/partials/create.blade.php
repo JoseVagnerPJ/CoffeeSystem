@@ -120,7 +120,7 @@
 </style>
 
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     let searchTimeout;
 
     $('#search-origin').on('input', function() {

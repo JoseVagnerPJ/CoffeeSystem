@@ -35,6 +35,10 @@
                 <div class="card card-login p-4">
                     <div class="card-body">
                         <h5 class="fw-bold mb-1">{{ $session->title }}</h5>
+                        @if($session->profile->isQuick())
+                            <p class="text-muted small mb-4">{{ __('Entre com seu acesso ao Q-Grader para avaliar esta mesa.') }}</p>
+                            <a class="btn btn-coffee w-100" href="{{ route('laboratory.q-taster.index') }}">{{ __('Fazer avaliação no Q-Taster') }}</a>
+                        @else
                         <p class="text-muted small mb-4">{{ __('Identifique-se para iniciar sua avaliação técnica.') }}</p>
 
                         <form action="{{ route('visitor.join', $session->uuid) }}" method="POST">
@@ -60,6 +64,7 @@
                                 {{ __('ACESSAR MESA DE PROVA') }} <i class="bi bi-arrow-right ms-2"></i>
                             </button>
                         </form>
+                        @endif
                     </div>
                 </div>
 
@@ -74,7 +79,7 @@
     {{-- Script de Máscara de CPF --}}
     <script>
         const cpfInput = document.getElementById('cpf');
-        cpfInput.addEventListener('input', (e) => {
+        cpfInput?.addEventListener('input', (e) => {
             let value = e.target.value.replace(/\D/g, '');
             if (value.length > 11) value = value.slice(0, 11);
             

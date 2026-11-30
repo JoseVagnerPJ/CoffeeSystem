@@ -74,7 +74,7 @@
 </div>
 
 <script>
-    $(document).ready(function() {
+    document.addEventListener('DOMContentLoaded', function() {
         const name = $('#filter_origin_name');
         const originId = $('#filter_origin_id');
         const originType = $('#filter_origin_type');

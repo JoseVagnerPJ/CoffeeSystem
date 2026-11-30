@@ -33,7 +33,8 @@ class CompanyModulesTest extends TestCase
         ])->assertOk();
         $this->getJson(route('master.companies.json', $company->id))
             ->assertOk()->assertJsonPath('modules_active', ['lab']);
-        $this->actingAs($admin->fresh());
+        $menu = $this->actingAs($admin->fresh())->get(route('reports.index'))->assertOk();
+        $this->assertMatchesRegularExpression('~<a class="sidebar-module sidebar-item"\s+href="/laboratory"~', $menu->getContent());
         $this->post(route('modules.select', 'lab'))->assertRedirect(route('modules.show', 'lab'));
         $this->get(route('modules.show', 'lab'))->assertRedirect(route('laboratorio'));
         $this->get(route('laboratorio'))->assertOk()

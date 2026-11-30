@@ -79,7 +79,7 @@
                     </div>
                 </div>
 
-                <div class="modal-footer border-0 pb-4 px-4 d-flex justify-content-between bg-light-subtle" style="border-radius: 0 0 15px 15px;">
+                <div class="modal-footer pb-4 px-4 d-flex justify-content-between">
                     <button type="button" class="btn btn-outline-dark fw-bold px-4" data-bs-dismiss="modal">{{ __('Fechar') }}</button>
                     <div id="actionButtons">
                         <button type="button" id="btnEditCompany" class="btn btn-dark fw-bold px-4 shadow-sm" 

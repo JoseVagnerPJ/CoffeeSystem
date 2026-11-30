@@ -23,6 +23,8 @@ class Farm extends Model
         'is_active'
     ];
 
+    protected $casts = ['is_international' => 'boolean', 'altitude' => 'decimal:2'];
+
     /**
      * Relacionamento: Pertence a uma empresa principal (Multi-empresa).
      */

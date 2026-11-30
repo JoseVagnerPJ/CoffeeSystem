@@ -73,9 +73,10 @@ class SampleController extends Controller
     {
         $q = $request->get('search') ?? $request->get('q');
         
-        if (strlen($q) < 2) return response()->json([]);
+        if (!is_string($q) || strlen($q) < 2) return response()->json([]);
 
         $samples = Sample::with('origin') 
+            ->where('main_company_id', $request->user()->main_company_id)
             ->where(function($query) use ($q) {
                 $query->where('name', 'LIKE', "%{$q}%")
                       ->orWhere('variety', 'LIKE', "%{$q}%")

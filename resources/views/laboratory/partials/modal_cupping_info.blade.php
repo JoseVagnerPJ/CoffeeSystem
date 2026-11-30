@@ -1,4 +1,4 @@
-<div class="modal-content border-0 shadow-lg" style="background: var(--q-surface, #fdfaf5); min-height: 80vh;">
+<div class="modal-content border-0 shadow-lg">
     <div class="modal-header bg-dark text-white py-3">
         <div class="d-flex flex-column">
             <h4 class="modal-title fw-bold">{{ __('Xícara #') }}{{ $item->position }} — {{ $item->nickname }}</h4>
@@ -12,6 +12,20 @@
     </div>
 
     <div class="modal-body p-4">
+        @php
+            $quick = $item->session->profile->isQuick();
+            $scaEvaluations = $quick
+                ? $item->evaluations->filter(fn ($evaluation) => $evaluation->hasCompleteSca())
+                : $item->evaluations;
+        @endphp
+        @if(($quick || $item->session->profile->supportsScaForm()) && (auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full')))
+            @include('laboratory.partials.cupping_pdf_export', [
+                'session' => $item->session,
+                'evaluations' => $scaEvaluations,
+                'cupItem' => $item,
+            ])
+        @endif
+
         @php 
             /**
              * Mapeamento Dinâmico SCA (Mesmo padrão da Index)
@@ -36,7 +50,7 @@
             });
 
             // Média Final SCA (Calculada pelo Model considerando todos os atributos ativos e defeitos)
-            $finalScaAvg = $item->evaluations->avg('final_score') ?? 0;
+            $finalScaAvg = $item->evaluations->avg('report_score');
         @endphp
 
         <div class="row g-3 mb-5">
@@ -46,7 +60,7 @@
                     @foreach($activeAttributes as $key => $attr)
                         @php $avgVal = $item->evaluations->avg($attr['field']) ?? 0; @endphp
                         <div class="col">
-                            <div class="card border-0 shadow-sm text-center p-2 h-100" style="background: var(--q-surface, white); border-bottom: 3px solid var(--coffee-gold) !important;">
+                            <div class="attribute-panel d-flex flex-column border-bottom border-3 shadow-sm rounded text-center p-2 h-100" style="--bs-border-color: var(--coffee-gold);">
                                 <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 0.6rem;">{{ $attr['label'] }}</small>
                                 <span class="h5 fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ number_format($avgVal, 2) }}</span>
                             </div>
@@ -56,8 +70,8 @@
                     {{-- CARD DE PONTUAÇÃO FINAL --}}
                     <div class="col">
                         <div class="card border-0 shadow-sm text-center p-2 h-100 text-white" style="background: var(--coffee-brown);">
-                            <small class="text-uppercase fw-bold" style="font-size: 0.6rem; color: var(--coffee-gold);">{{ __('Pontuação SCA') }}</small>
-                            <span class="h4 fw-bold mb-0">{{ number_format($finalScaAvg, 2) }}</span>
+                            <small class="text-uppercase fw-bold" style="font-size: 0.6rem; color: var(--coffee-gold);">{{ $quick ? __('Média das notas gerais') : __('Pontuação SCA') }}</small>
+                            <span class="h4 fw-bold mb-0">{{ $finalScaAvg !== null ? \App\Support\LocalizedNumber::format($finalScaAvg, 2) : '—' }}</span>
                         </div>
                     </div>
                 </div>
@@ -69,7 +83,7 @@
                 <h6 class="fw-bold text-muted small text-uppercase mb-3" style="letter-spacing: 1px;">{{ __('Ficha Técnica da Amostra') }}</h6>
                 <div class="row g-3">
                     <div class="col-md-12">
-                        <div class="card card-body p-3 border-0 shadow-sm bg-white">
+                        <div class="attribute-panel rounded p-3 shadow-sm">
                             <small class="text-muted d-block fw-bold text-uppercase" style="font-size: 0.6rem;">{{ __('Origem / Fornecedor') }}</small>
                             <span class="fw-bold text-dark fs-5">
                                 <i class="bi bi-geo-alt me-1 text-primary"></i>
@@ -93,7 +107,7 @@
                     @endphp
                     @foreach($specs as $label => $val)
                         <div class="col-6 col-md-4">
-                            <div class="card card-body p-3 border-0 shadow-sm bg-white h-100">
+                            <div class="attribute-panel rounded p-3 shadow-sm h-100">
                                 <small class="text-muted d-block fw-bold text-uppercase" style="font-size: 0.6rem;">{{ $label }}</small>
                                 <span class="fw-bold text-dark">{{ $val ?: '—' }}</span>
                             </div>
@@ -114,7 +128,7 @@
 
             <div class="col-lg-5">
                 <h6 class="fw-bold text-muted small text-uppercase mb-3" style="letter-spacing: 1px;">{{ __('Resumo Sensorial da Equipe') }}</h6>
-                <div class="card border-0 shadow-sm p-4 h-100 bg-white" style="border-radius: 15px;">
+                <div class="card border-0 shadow-sm p-4 bg-white" style="border-radius: 15px;">
                     <div class="d-flex flex-wrap gap-2">
                         @php $allTags = $item->evaluations->flatMap->tags->unique('id'); @endphp
                         @forelse($allTags as $tag)
@@ -143,24 +157,40 @@
                                     <i class="bi bi-person-circle fs-4 text-muted me-2"></i>
                                     <span class="fw-bold text-dark fs-5">{{ $eval->user ? $eval->user->name : __('Visitante / Competidor') }}</span>
                                 </div>
-                                <span class="badge rounded-pill px-4 py-2 fs-6" style="background: var(--coffee-brown); color: var(--coffee-gold);">
-                                    {{ number_format($eval->final_score, 2) }} SCA
-                                </span>
+                                @if(!$quick)
+                                    <span class="badge rounded-pill px-4 py-2 fs-6" style="background: var(--coffee-brown); color: var(--coffee-gold);">
+                                        {{ number_format($eval->final_score, 2) }} SCA
+                                    </span>
+                                @endif
                             </div>
                             <div class="card-body bg-white pt-0">
                                 <div class="row align-items-start">
                                     <div class="col-md-6">
+                                        @if($quick)
+                                            <dl class="mb-3">
+                                                @if($eval->quick_score !== null)
+                                                    <dt>{{ __('Nota geral') }}</dt><dd>{{ \App\Support\LocalizedNumber::format($eval->quick_score, 2) }}</dd>
+                                                @endif
+                                                @if($eval->classification_summary)
+                                                    <dt>{{ __('Classificação da bebida') }}</dt><dd>{{ $eval->classification_summary }}</dd>
+                                                @endif
+                                                @if($eval->hasCompleteSca())
+                                                    <dt>{{ __('Pontuação SCA') }}</dt><dd>{{ \App\Support\LocalizedNumber::format($eval->final_score, 2) }}</dd>
+                                                @endif
+                                            </dl>
+                                        @else
                                         <small class="text-muted fw-bold text-uppercase d-block mb-2" style="font-size: 0.6rem;">{{ __('Notas Atribuídas:') }}</small>
                                         <div class="row g-2 mb-3">
                                             @foreach($activeAttributes as $key => $attr)
                                                 <div class="col-4 col-md-3">
-                                                    <div class="p-2 rounded border bg-light text-center">
+                                                    <div class="attribute-panel p-2 rounded border text-center h-100">
                                                         <small class="text-muted d-block fw-bold" style="font-size: 0.5rem;">{{ strtoupper($attr['label']) }}</small>
                                                         <span class="fw-bold text-primary">{{ number_format($eval->{$attr['field']}, 1) }}</span>
                                                     </div>
                                                 </div>
                                             @endforeach
                                         </div>
+                                        @endif
                                         
                                         <small class="text-muted fw-bold text-uppercase d-block mb-2" style="font-size: 0.6rem;">{{ __('Descritores:') }}</small>
                                         <div class="d-flex flex-wrap gap-1">

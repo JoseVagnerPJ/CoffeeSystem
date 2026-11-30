@@ -2,6 +2,10 @@
 
 @section('title', __('Visão geral'))
 
+@push('page-dependencies')
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+@endpush
+
 @section('content')
 <link rel="stylesheet" href="{{ asset('css/analytics.css') }}">
 <div class="analytics-page">
@@ -170,9 +174,8 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    (() => {
+    document.addEventListener('DOMContentLoaded', () => {
         if (!window.Chart) return;
 
         const attributes = getComputedStyle(document.documentElement);
@@ -217,6 +220,6 @@
             }));
             new Chart(canvas, { type: type === 'laboratory' ? 'line' : 'bar', data: { labels: chart.labels, datasets }, options });
         }
-    })();
+    });
 </script>
 @endpush

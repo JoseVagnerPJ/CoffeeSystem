@@ -10,6 +10,8 @@ use App\Http\Controllers\SensoryProfileController;
 use App\Http\Controllers\CuppingProfileController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\Api\CuppingController;
+use App\Http\Controllers\Api\TagController;
+use App\Http\Controllers\QTasterController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\RoastController;
 use App\Http\Controllers\SettingsController;
@@ -92,6 +94,22 @@ Route::middleware(['auth', 'company.active'])->group(function () {
         Route::get('/session-info/{id}', [LaboratoryController::class, 'getSessionInfo'])->name('laboratory.session-info');
         Route::get('/cupping-info/{id}', [LaboratoryController::class, 'getCuppingInfo'])->name('laboratory.cupping-info');
         Route::get('/cupping-pdf/{id}', [LaboratoryController::class, 'generatePdf'])->name('laboratory.cupping-pdf');
+
+        Route::prefix('q-taster')->name('laboratory.q-taster.')->middleware('can:use-q-taster')->group(function () use ($laboratoryWorkspace) {
+            Route::get('/', [QTasterController::class, 'index'])->middleware($laboratoryWorkspace)->name('index');
+            Route::get('/sca/{id}', [QTasterController::class, 'sca'])->whereNumber('id')->name('sca');
+            Route::prefix('data')->group(function () {
+                Route::get('/cupping/sessions', [CuppingController::class, 'index'])->name('sessions');
+                Route::get('/cupping/sessions/{id}', [CuppingController::class, 'show'])->whereNumber('id')->name('show');
+                Route::post('/cupping/sessions/{id}/join', [CuppingController::class, 'joinSession'])->whereNumber('id')->name('join');
+                Route::post('/cupping/sessions/finish', [CuppingController::class, 'finishEvaluations'])->name('finish');
+                Route::patch('/cupping/evaluations/{id}/sca', [CuppingController::class, 'saveCupSca'])->whereNumber('id')->name('cup-sca');
+                Route::get('/cupping/profiles', [CuppingController::class, 'getProfiles'])->middleware('can:lab_full')->name('profiles');
+                Route::post('/cupping/sessions', [CuppingController::class, 'startSession'])->middleware('can:lab_full')->name('store');
+                Route::get('/samples/search', [SampleController::class, 'search'])->middleware('can:lab_full')->name('samples');
+                Route::get('/tags', [TagController::class, 'index'])->name('tags');
+            });
+        });
     });
 
     Route::prefix('roasting')->name('roasting.')->middleware(RoastAccess::class)->group(function () use ($roastingWorkspace) {
@@ -130,15 +148,20 @@ Route::middleware(['auth', 'company.active'])->group(function () {
         });
 
         Route::prefix('suppliers')->name('suppliers.')->group(function () {
-            Route::get('/', [SupplierController::class, 'index'])->name('index');
             Route::get('/search', [SupplierController::class, 'search'])->name('search');
-            Route::get('/capture/{type}/{id}', [SupplierController::class, 'capture'])->name('capture');
-            Route::get('/clear', [SupplierController::class, 'clearCapture'])->name('clear');
-            Route::get('/link/{type}/{id}', [SupplierController::class, 'link'])->name('link');
-            Route::post('/producer', [SupplierController::class, 'storeProducer'])->name('storeProducer');
-            Route::post('/farm', [SupplierController::class, 'storeFarm'])->name('storeFarm');
-            Route::post('/company', [SupplierController::class, 'storeCompany'])->name('storeCompany');
-            Route::patch('/inactivate/{type}/{id}', [SupplierController::class, 'inactivate'])->name('inactivate');
+            Route::get('/', [SupplierController::class, 'index'])->name('index');
+            Route::middleware('can:supplier_full')->group(function () {
+                Route::get('/capture/{type}/{id}', [SupplierController::class, 'capture'])->whereNumber('id')->name('capture');
+                Route::get('/clear', [SupplierController::class, 'clearCapture'])->name('clear');
+                Route::post('/link/{type}/{id}', [SupplierController::class, 'link'])->whereNumber('id')->name('link');
+                Route::delete('/link/{sourceType}/{sourceId}/{targetType}/{targetId}', [SupplierController::class, 'unlink'])
+                    ->whereNumber(['sourceId', 'targetId'])->name('unlink');
+                Route::post('/producer', [SupplierController::class, 'storeProducer'])->name('storeProducer');
+                Route::post('/farm', [SupplierController::class, 'storeFarm'])->name('storeFarm');
+                Route::post('/company', [SupplierController::class, 'storeCompany'])->name('storeCompany');
+                Route::patch('/inactivate/{type}/{id}', [SupplierController::class, 'inactivate'])->whereNumber('id')->name('inactivate');
+                Route::patch('/{type}/{id}', [SupplierController::class, 'update'])->whereNumber('id')->name('update');
+            });
         });
 
         Route::prefix('machines')->name('machines.')->group(function () {
@@ -215,10 +238,10 @@ Route::middleware(['auth:sanctum', 'company.active'])->prefix('api')->group(func
     Route::get('/samples/search', [SampleController::class, 'search'])->name('api.samples.search');
     
     Route::prefix('cupping')->middleware(RequireCompanyModule::class . ':' . WorkModule::LABORATORY)->group(function () {
-        Route::get('/sessions', [CuppingController::class, 'index']);
-        Route::post('/sessions', [CuppingController::class, 'startSession']);
-        Route::post('/evaluations', [CuppingController::class, 'finishEvaluations']);
-        Route::get('/tags', [CuppingController::class, 'getTags']);
+        Route::get('/sessions', [CuppingController::class, 'index'])->middleware('can:use-q-taster');
+        Route::post('/sessions', [CuppingController::class, 'startSession'])->middleware('can:lab_full');
+        Route::post('/evaluations', [CuppingController::class, 'finishEvaluations'])->middleware('can:use-q-taster');
+        Route::get('/tags', [TagController::class, 'index'])->middleware('can:use-q-taster');
     });
 
     // O painel de empresas usa o prefixo /api/master-panel e exige acesso de desenvolvedor.

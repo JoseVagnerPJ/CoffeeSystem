@@ -17,6 +17,9 @@
                     @endif
                 </div>
 
+                @if($profile->isQuick())
+                    <p class="mb-0">{{ __('Registre uma nota geral, a classificação da bebida e a quantidade de xícaras afetadas. O protocolo SCA pode ser preenchido por xícara.') }}</p>
+                @else
                 <div class="row g-3">
                     {{-- Coluna Atributos SCA --}}
                     <div class="col-md-12">
@@ -36,7 +39,7 @@
                             @endphp
 
                             @foreach($fields as $key => $label)
-                                <div class="badge {{ $profile->$key ? 'bg-success-subtle text-success border-success' : 'bg-light text-muted border-secondary-subtle' }} border px-3 py-2 fw-medium" style="font-size: 0.75rem;">
+                                <div class="badge {{ $profile->$key ? 'bg-success-subtle text-success border-success' : 'attribute-panel text-muted border-secondary-subtle' }} border px-3 py-2 fw-medium" style="font-size: 0.75rem;">
                                     <i class="bi {{ $profile->$key ? 'bi-check-lg' : 'bi-x' }} me-1"></i>
                                     {{ $label }}
                                 </div>
@@ -49,7 +52,7 @@
                         <h6 class="fw-bold mb-3 border-bottom pb-2 text-success small">
                             <i class="bi bi-sliders me-2"></i>{{ __('Configurações de Escala') }}
                         </h6>
-                        <ul class="list-group list-group-flush small">
+                        <ul class="attribute-panel list-group list-group-flush rounded-3 small px-3">
                             <li class="list-group-item d-flex justify-content-between align-items-center px-0 bg-transparent">
                                 {{ __('Nível de Torra') }}
                                 <i class="bi {{ $profile->show_roast_level ? 'bi-toggle-on text-success fs-5' : 'bi-toggle-off text-muted fs-5' }}"></i>
@@ -69,6 +72,7 @@
                         </ul>
                     </div>
                 </div>
+                @endif
             </div>
 
             <div class="modal-footer border-0 p-4">

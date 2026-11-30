@@ -39,8 +39,7 @@
 
 [data-bs-theme="dark"] body { background-color: var(--bs-body-bg); color: var(--bs-body-color); }
 [data-bs-theme="dark"] .card,
-[data-bs-theme="dark"] .dropdown-menu,
-[data-bs-theme="dark"] .modal-content { background-color: var(--q-surface); color: var(--bs-body-color); }
+[data-bs-theme="dark"] .dropdown-menu { background-color: var(--q-surface); color: var(--bs-body-color); }
 
 [data-bs-theme="dark"] .bg-white { background-color: var(--q-surface) !important; }
 [data-bs-theme="dark"] .bg-light { --bs-light-rgb: var(--bs-tertiary-bg-rgb); }
@@ -254,7 +253,7 @@
     --bs-link-hover-color: var(--q-ink);
 }
 
-:root:is([data-interface-palette^="light-"], [data-interface-palette^="dark-"]) :is(.card, .dropdown-menu, .modal-content, .bg-white) {
+:root:is([data-interface-palette^="light-"], [data-interface-palette^="dark-"]) :is(.card, .dropdown-menu, .bg-white) {
     background-color: var(--q-surface) !important;
 }
 
@@ -286,6 +285,14 @@
 :root:is([data-interface-palette^="light-"], [data-interface-palette^="dark-"]) :is(.form-control, .form-select, .form-check-input):focus {
     border-color: var(--q-focus);
     box-shadow: 0 0 0 2px var(--q-focus);
+}
+
+.modal {
+    --bs-modal-bg: var(--q-surface, var(--bs-body-bg));
+}
+
+.attribute-panel {
+    background-color: var(--q-muted-surface, #f5efe9);
 }
 
 .palette-option {

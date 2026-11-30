@@ -144,7 +144,7 @@
                         <div class="col-md-8">
                             <label class="form-label fw-bold small text-muted mb-4">{{ __('Definição Sensorial (Intensidade 1 a 5)') }}</label>
                             
-                            <div class="row text-center g-4 px-3 p-4 rounded-3 border" style="background-color: var(--q-surface, #f8f9fa);">
+                            <div class="attribute-panel row text-center g-4 px-3 p-4 rounded-3 border">
                                 @foreach(['sweetness' => __('Doçura'), 'acidity' => __('Acidez'), 'body' => __('Corpo'), 'bitterness' => __('Amargor')] as $field => $label)
                                 <div class="col-md-3 col-6 mb-2">
                                     <label for="range_{{ $field }}" class="d-block fw-bold text-dark mb-3" style="font-size: 0.9rem;">{{ $label }}</label>
@@ -181,10 +181,12 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/pickr.min.js"></script>
+@push('page-dependencies')
+<script defer src="https://cdn.jsdelivr.net/npm/@simonwep/pickr/dist/pickr.min.js"></script>
+@endpush
 
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     const pickr = Pickr.create({
         el: '#color-picker-container',
         theme: 'monolith',

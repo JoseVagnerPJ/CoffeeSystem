@@ -158,15 +158,8 @@ class DashboardController extends Controller
 
             return view('modules.farms.index', compact('farms'));
         }
-        if ($module === WorkModule::ROASTING) {
-            foreach (['stock' => 'estoque.index', 'roasting' => 'roasting.index'] as $area => $route) {
-                if (AnalyticsAccess::allows($user, $area)) {
-                    return redirect()->route($route);
-                }
-            }
-        }
-        if ($module === WorkModule::LABORATORY && AnalyticsAccess::allows($user, 'laboratory')) {
-            return redirect()->route('laboratorio');
+        if ($route = WorkModule::landingRoute($user, $module)) {
+            return redirect()->route($route);
         }
 
         return view('modules.empty', ['module' => WorkModule::OPTIONS[$module]]);

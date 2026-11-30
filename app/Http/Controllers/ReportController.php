@@ -151,8 +151,8 @@ class ReportController extends Controller
                 'protocol' => $select(__('Perfil de Prova (Protocolo)'), 'cupping_profile_id', $options('cupping_profiles')),
                 'min_cups' => $number(__('Mínimo de xícaras'), 'cups', '>=', '1'),
                 'min_evaluations' => $number(__('Mínimo de avaliações'), 'evaluations', '>=', '1'),
-                'min_score' => $number(__('Média SCA mínima'), 'score', '>='),
-                'max_score' => $number(__('Média SCA máxima'), 'score', '<='),
+                'min_score' => $number(__('Média de notas mínima'), 'score', '>='),
+                'max_score' => $number(__('Média de notas máxima'), 'score', '<='),
             ],
             'roasting' => [
                 'machine_id' => $select(__('Torrador'), 'machine_id', $options('machines')),

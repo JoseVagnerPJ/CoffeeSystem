@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Models\Cup;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,7 @@ class OperationalReports
         return array_filter([
             'stock' => [__('Estoque verde'), __('Saldo dos lotes por fornecedor e perfil sensorial.'), 'bi-box-seam'],
             'movements' => [__('Movimentações de estoque'), __('Entradas, saídas e ajustes registrados no estoque.'), 'bi-arrow-left-right'],
-            'laboratory' => [__('Mesas de prova'), __('Protocolos, xícaras, avaliações e média SCA.'), 'bi-clipboard-pulse'],
+            'laboratory' => [__('Mesas de prova'), __('Protocolos, xícaras, avaliações e médias de notas.'), 'bi-clipboard-pulse'],
             'roasting' => [__('Ciclos de torra'), __('Acompanhe pesos, rendimento e situação por torrador.'), 'bi-fire'],
         ], fn ($report, $key) => AnalyticsAccess::allows($user, $key), ARRAY_FILTER_USE_BOTH);
     }
@@ -37,7 +38,7 @@ class OperationalReports
                 ->selectSub(DB::table('cupping_items as i')->whereColumn('i.cupping_session_id', 's.id')
                     ->where('i.main_company_id', $companyId)->selectRaw('COUNT(*)'), 'cups')
                 ->selectSub($this->evaluations($companyId)->selectRaw('COUNT(*)'), 'evaluations')
-                ->selectSub($this->evaluations($companyId)->selectRaw('AVG(c.final_score)'), 'score'),
+                ->selectSub($this->evaluations($companyId)->selectRaw('AVG(' . Cup::REPORT_SCORE_SQL . ')'), 'score'),
             'roasting' => DB::table('roasting_batches as b')
                 ->join('roast_demands as d', fn ($join) => $join->on('d.id', '=', 'b.roast_demand_id')->on('d.main_company_id', '=', 'b.main_company_id'))
                 ->leftJoin('machines as m', fn ($join) => $join->on('m.id', '=', 'd.machine_id')->on('m.main_company_id', '=', 'd.main_company_id'))

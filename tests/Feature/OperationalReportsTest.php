@@ -7,6 +7,7 @@ use App\Models\MainCompany;
 use App\Models\User;
 use App\Support\OperationalTime;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class OperationalReportsTest extends TestCase
@@ -66,11 +67,17 @@ class OperationalReportsTest extends TestCase
         $user->profile->update(['permissions' => ['green_coffee_view' => true, 'roast_view' => true]]);
         $user->refresh();
 
-        $this->actingAs($user)->post(route('modules.select', 'roasting'))
+        $menu = $this->actingAs($user)->get(route('reports.index'))->assertOk();
+        $this->assertMatchesRegularExpression('~<a class="sidebar-module sidebar-item"\s+href="/green-coffee"~', $menu->getContent());
+        $this->get(route('estoque.index'))->assertOk()->assertSessionHas('work_module.' . $user->main_company_id, 'roasting');
+
+        $this->post(route('modules.select', 'roasting'))
             ->assertRedirect(route('modules.show', 'roasting'));
         $this->get(route('modules.show', 'roasting'))->assertRedirect(route('estoque.index'));
 
         $user->profile->update(['permissions' => ['roast_view' => true]]);
+        $menu = $this->actingAs($user->refresh())->get(route('inicio'))->assertOk();
+        $this->assertMatchesRegularExpression('~<a class="sidebar-module sidebar-item"\s+href="/roasting"~', $menu->getContent());
         $this->actingAs($user->refresh())->get(route('modules.show', 'roasting'))
             ->assertRedirect(route('roasting.index'));
     }
@@ -172,6 +179,54 @@ class OperationalReportsTest extends TestCase
 
         $this->get(route('reports.index', ['type' => 'laboratory', 'status' => 'aberto', 'layout' => 'detail']))
             ->assertOk()->assertSeeInOrder(['Horário de fim', '—', 'Xícara aberto 1']);
+    }
+
+    public function test_laboratory_activity_counts_cups_in_local_periods_with_one_range_query(): void
+    {
+        $user = $this->stockUser('99999999999999');
+        $user->mainCompany->update(['mod_lab' => true]);
+        $user->profile->update(['permissions' => ['lab_view' => true]]);
+        $profile = CuppingProfile::create(['main_company_id' => $user->main_company_id, 'name' => 'SCA']);
+        $session = $user->cuppingSessions()->make([
+            'main_company_id' => $user->main_company_id,
+            'cupping_profile_id' => $profile->id,
+            'title' => 'Mesa da noite',
+            'session_date' => '2026-11-28',
+        ]);
+        $session->created_at = '2026-11-29 02:15:00';
+        $session->save();
+        foreach ([1, 2] as $position) {
+            $session->items()->create(['main_company_id' => $user->main_company_id, 'position' => $position]);
+        }
+
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-29 03:40:00', 'UTC'));
+        DB::enableQueryLog();
+        try {
+            $this->actingAs($user->fresh())
+                ->get(route('laboratorio'), ['X-Timezone' => 'America/Sao_Paulo'])
+                ->assertOk()
+                ->assertViewHas('stats', fn ($stats) => count($stats) === 30 && array_slice($stats, -2) === [
+                    ['label' => '28/11', 'sessions_count' => 1, 'cups_count' => 2],
+                    ['label' => '29/11', 'sessions_count' => 0, 'cups_count' => 0],
+                ]);
+
+            $activityQueries = collect(DB::getQueryLog())->filter(fn ($entry) =>
+                str_contains($entry['query'], 'cupping_sessions') && preg_match('/created_at["`]?\s*>=/i', $entry['query'])
+            );
+            $this->assertCount(1, $activityQueries);
+
+            $this->get(route('laboratorio', ['chart_filter' => 'D']), ['X-Timezone' => 'Asia/Kolkata'])
+                ->assertOk()
+                ->assertViewHas('stats', fn ($stats) => count($stats) === 24 && array_slice($stats, -3) === [
+                    ['label' => '07:00', 'sessions_count' => 1, 'cups_count' => 2],
+                    ['label' => '08:00', 'sessions_count' => 0, 'cups_count' => 0],
+                    ['label' => '09:00', 'sessions_count' => 0, 'cups_count' => 0],
+                ]);
+        } finally {
+            DB::disableQueryLog();
+            DB::flushQueryLog();
+            $this->travelBack();
+        }
     }
 
     private function lot(User $user, string $reference, int $weight, string $receivedAt): void

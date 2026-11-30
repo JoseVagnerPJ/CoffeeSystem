@@ -1,10 +1,17 @@
 @extends('layouts.app')
 
 @section('title', __('Gestão de Torrefação'))
+@if($canOperate && $machines->isNotEmpty())
+    @section('workspace-jquery', '1')
+@endif
 
 @section('content')
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+@if($machines->isNotEmpty())
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    @if($canOperate)
+        <script defer src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    @endif
+@endif
 
 <style>
     :root { 
@@ -177,6 +184,9 @@
     </div>
 
     @foreach($machines as $machine)
+    @php
+        $machineDemands = $demandsByMachine->get($machine->id, collect());
+    @endphp
     <div class="machine-kanban-board" id="board-machine-{{ $machine->id }}" @if($selectedMachine->id !== $machine->id) hidden @endif>
         <div class="row g-3">
             
@@ -185,7 +195,7 @@
                 <div class="kanban-col shadow-sm">
                     <h6 class="fw-bold mb-3 text-uppercase text-muted small">{{ __('Fila: A Torrar') }}</h6>
                     <div class="sortable-list" id="col-pending-{{ $machine->id }}">
-                        @foreach($demands->where('status', 'pending')->where('machine_id', $machine->id)->sortBy('position') as $demand)
+                        @foreach($machineDemands->where('status', 'pending') as $demand)
                         <div class="card card-roast shadow-sm mb-3 demand-card" data-id="{{ $demand->id }}" style="border-left-color: {{ $demand->sensoryProfile->color_hex ?? '#ccc' }} !important;">
                             <button type="button" class="btn btn-sm btn-link expand-trigger text-muted" data-bs-toggle="collapse"
                                     data-bs-target="#exp_pending_{{ $demand->id }}" aria-controls="exp_pending_{{ $demand->id }}"
@@ -251,7 +261,7 @@
                 <div class="kanban-col shadow-sm">
                     <h6 class="fw-bold mb-3 text-uppercase text-dark small"><i class="bi bi-fire me-2"></i>{{ __('No Torrador') }}</h6>
                     <div id="col-active-{{ $machine->id }}">
-                        @foreach($demands->whereIn('status', ['roasting', 'awaiting_split_confirmation'])->where('machine_id', $machine->id) as $demand)
+                        @foreach($machineDemands->whereIn('status', ['roasting', 'awaiting_split_confirmation']) as $demand)
                         @php 
                             $focusBatch = $demand->batches->firstWhere('status', 'roasting') ?? $demand->batches->where('status', 'pending')->sortBy('batch_number')->first();
                             $remainingBatches = $demand->batches->where('status', 'pending')->where('id', '!=', $focusBatch->id ?? 0)->sortBy('batch_number');
@@ -380,7 +390,7 @@
                 <div class="kanban-col shadow-sm">
                     <h6 class="fw-bold mb-3 text-uppercase text-success small">{{ __('Concluído') }}</h6>
                     <div id="col-finished-{{ $machine->id }}">
-                        @foreach($demands->where('machine_id', $machine->id)->where('status', 'finished') as $demand)
+                        @foreach($machineDemands->where('status', 'finished') as $demand)
                         @php 
                             $doneBatches = $demand->batches->where('status', 'finished')->sortBy('batch_number');
                             $discardedBatches = $demand->batches->where('status', 'discarded');

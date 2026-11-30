@@ -41,7 +41,7 @@
                         @foreach($activeAttributes as $attr)
                             <th scope="col">{{ $attr['short'] }}</th>
                         @endforeach
-                        <th scope="col">SCA</th>
+                        <th scope="col">{{ $session->profile?->isQuick() ? __('Resultado rápido') : 'SCA' }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -56,7 +56,12 @@
                             @foreach($activeAttributes as $attr)
                                 <td>{{ $score($evaluations->avg($attr['field']), 1) }}</td>
                             @endforeach
-                            <td class="fw-bold">{{ $score($evaluations->avg('final_score'), 2) }}</td>
+                            <td class="fw-bold">
+                                {{ $score($evaluations->avg('report_score'), 2) }}
+                                @if($session->profile?->isQuick())
+                                    <small class="d-block">{{ $evaluations->pluck('classification_summary')->filter()->unique()->implode(' / ') }}</small>
+                                @endif
+                            </td>
                         </tr>
                     @empty
                         <tr><td colspan="{{ 3 + $activeAttributes->count() }}" class="text-muted">{{ __('Nenhuma xícara cadastrada.') }}</td></tr>

@@ -1,4 +1,5 @@
 @extends('layouts.app')
+@section('workspace-jquery', '1')
 
 @section('title', __('Gestão de Amostras'))
 
@@ -126,7 +127,7 @@
 
 @push('scripts')
 <script>
-    $(document).ready(function() {
+    document.addEventListener('DOMContentLoaded', function() {
         $(document).on('click', '.btn-view-sample', function() {
             var sampleId = $(this).data('sample-id');
             var modalContent = $('#modalViewSampleContent');

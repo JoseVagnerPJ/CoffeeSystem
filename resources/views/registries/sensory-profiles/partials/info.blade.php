@@ -20,7 +20,7 @@
                 </div>
             </div>
 
-            <div class="p-3 rounded-4 border" style="background-color: var(--q-surface, #f9f9f9);">
+            <div class="attribute-panel p-3 rounded-4 border">
                 <small class="text-muted fw-bold d-block mb-3 text-center text-uppercase" style="font-size: 0.7rem; letter-spacing: 1px;">{{ __('Intensidade dos Atributos') }}</small>
                 
                 @foreach(['sweetness' => __('Doçura'), 'acidity' => __('Acidez'), 'body' => __('Corpo'), 'bitterness' => __('Amargor')] as $field => $label)
@@ -29,10 +29,10 @@
                         <span class="text-dark">{{ $label }}</span>
                         <span style="color: var(--q-coffee-ink, var(--coffee-brown));">{{ $profile->$field }}/5</span>
                     </div>
-                    <div class="progress" style="height: 8px; border-radius: 4px; background-color: var(--q-muted-surface, #e9ecef);">
+                    <div class="progress" style="height: 8px; border-radius: 4px; background-color: var(--q-border, #d9cec3);">
                         <div class="progress-bar shadow-sm" 
                              role="progressbar" 
-                             style="width: {{ ($profile->$field / 5) * 100 }}%; background-color: var(--coffee-brown);" 
+                             style="width: {{ ($profile->$field / 5) * 100 }}%; background-color: var(--q-coffee-ink, var(--coffee-brown));"
                              aria-valuenow="{{ $profile->$field }}" 
                              aria-valuemin="0" 
                              aria-valuemax="5">

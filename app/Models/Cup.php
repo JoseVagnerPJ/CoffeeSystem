@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use App\Traits\BelongsToCompany;
@@ -11,6 +12,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 class Cup extends Model
 {
     use HasFactory, BelongsToCompany;
+
+    public const SCA_FIELDS = [
+        'fragrance_aroma', 'flavor', 'aftertaste', 'acidity', 'body', 'balance', 'uniformity',
+        'clean_cup', 'sweetness', 'overall', 'roast_level', 'fragrance_dry', 'fragrance_break',
+        'acidity_intensity', 'body_level', 'defect_cups', 'defect_intensity',
+    ];
+
+    public const REPORT_SCORE_SQL = 'CASE WHEN c.quick_score IS NOT NULL OR c.beverage_classification IS NOT NULL THEN c.quick_score ELSE c.final_score END';
 
     protected $fillable = [
         'main_company_id',
@@ -45,6 +54,12 @@ class Cup extends Model
         'defect_cups',
         'defect_intensity',
         'defects',
+        'captured_sca_fields',
+        'quick_score',
+        'beverage_classification',
+        'affected_cups',
+        'prepared_cups',
+        'all_cups_affected',
 
         // Totais e Status
         'final_score', 
@@ -57,6 +72,10 @@ class Cup extends Model
      * Garantia de precisão numérica.
      */
     protected $casts = [
+        'quick_score'     => 'float',
+        'affected_cups'   => 'integer',
+        'prepared_cups'   => 'integer',
+        'all_cups_affected' => 'boolean',
         'fragrance_aroma' => 'float',
         'flavor'          => 'float',
         'aftertaste'       => 'float',
@@ -77,7 +96,65 @@ class Cup extends Model
         'roast_level'      => 'integer',
         'defect_cups'      => 'integer',
         'defect_intensity' => 'integer',
+        'captured_sca_fields' => 'array',
     ];
+
+    public static function capturedScaFields(array $submission): array
+    {
+        $fields = array_merge(array_values(CuppingProfile::SCORE_FIELDS), [
+            'roast_level', 'fragrance_dry', 'fragrance_break', 'acidity_intensity', 'body_level',
+        ]);
+        $inputs = array_combine($fields, $fields) + [
+            'defect_cups' => 'defects_cups',
+            'defect_intensity' => 'defects_intensity',
+        ];
+
+        return array_keys(array_filter($inputs, static fn ($input) => isset($submission[$input])));
+    }
+
+    public function hasCompleteSca(): bool
+    {
+        return !$this->is_invalid && !array_diff(self::SCA_FIELDS, $this->captured_sca_fields ?? []);
+    }
+
+    public function getScaScoreAttribute(): ?float
+    {
+        return $this->hasCompleteSca() ? $this->final_score : null;
+    }
+
+    public function getReportScoreAttribute(): ?float
+    {
+        if ($this->is_invalid) {
+            return null;
+        }
+
+        return $this->quick_score !== null || $this->beverage_classification !== null
+            ? $this->quick_score : $this->final_score;
+    }
+
+    public function getClassificationSummaryAttribute(): ?string
+    {
+        $classification = $this->beverage_classification === 'Dura' ? 'Bebida Dura' : $this->beverage_classification;
+        if (!$classification) {
+            return null;
+        }
+        if ($this->affected_cups === null) {
+            return $classification;
+        }
+
+        return $this->prepared_cups === null
+            ? __(':count xícaras · :classification', ['count' => $this->affected_cups, 'classification' => $classification])
+            : __(':count de :total xícaras · :classification', ['count' => $this->affected_cups, 'total' => $this->prepared_cups, 'classification' => $classification]);
+    }
+
+    public function scopeForVisitor(Builder $query, CuppingVisitor $visitor): Builder
+    {
+        return $query->whereNull('user_id')->where(function ($reviews) use ($visitor) {
+            $reviews->where('cupping_visitor_id', $visitor->id)->orWhere(function ($legacy) use ($visitor) {
+                $legacy->whereNull('cupping_visitor_id')->where('visitor_cpf', $visitor->cpf);
+            });
+        });
+    }
 
     /**
      * Lógica de cálculo automático do protocolo SCA.
@@ -89,7 +166,13 @@ protected static function booted()
         if (!$cup->is_invalid) {
             $profile = $cup->item->session->profile;
 
-            if ($profile) {
+            if ($profile?->isQuick() && !$cup->hasCompleteSca()) {
+                $cup->final_score = 0;
+                $cup->defects = 0;
+                return;
+            }
+
+            if ($profile && !$profile->isQuick()) {
                 // Atributos desativados recebem nota máxima para manter a escala de 100 pontos.
                 foreach (CuppingProfile::SCORE_FIELDS as $profileKey => $cupKey) {
                     if (!$profile->$profileKey) {

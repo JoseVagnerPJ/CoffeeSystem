@@ -46,7 +46,7 @@
                     <div class="row g-4">
                         {{-- MÓDULO: ESTOQUE VERDE --}}
                         <div class="col-md-4">
-                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                            <div class="p-3 rounded-3 border h-100 attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-primary mb-3"><i class="bi bi-box-seam me-2"></i>{{ __('Estoque Verde') }}</h6>
                                 @if(auth()->user()->hasPermission('green_coffee_full'))
                                     <div class="form-check form-switch mb-3">
@@ -65,7 +65,7 @@
 
                         {{-- MÓDULO: LABORATÓRIO --}}
                         <div class="col-md-4">
-                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                            <div class="p-3 rounded-3 border h-100 attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-info mb-3"><i class="bi bi-microscope me-2"></i>{{ __('Laboratório') }}</h6>
                                 @if(auth()->user()->hasPermission('lab_full'))
                                     <div class="form-check form-switch mb-3">
@@ -84,7 +84,7 @@
 
                         {{-- MÓDULO: TORREFAÇÃO --}}
                         <div class="col-md-4">
-                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                            <div class="p-3 rounded-3 border h-100 attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase mb-3"><i class="bi bi-fire me-2" aria-hidden="true"></i>{{ __('Torrefação') }}</h6>
                                 @if(auth()->user()->hasPermission('roast_full'))
                                     <div class="form-check form-switch mb-3">
@@ -103,7 +103,7 @@
 
                         {{-- MÓDULO: EQUIPE --}}
                         <div class="col-md-4">
-                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                            <div class="p-3 rounded-3 border h-100 attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-danger mb-3"><i class="bi bi-people me-2"></i>{{ __('Gestão de Equipe') }}</h6>
                                 @if(auth()->user()->hasPermission('team_full'))
                                     <div class="form-check form-switch mb-3">
@@ -124,7 +124,7 @@
                         
                         {{-- SEÇÃO: CADASTROS BÁSICOS --}}
                         <div class="col-md-3">
-                            <div class="p-3 rounded-3 border bg-light module-box shadow-sm">
+                            <div class="p-3 rounded-3 border attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-dark mb-3">{{ __('Fornecedores') }}</h6>
                                 @if(auth()->user()->hasPermission('supplier_full'))
                                     <div class="form-check form-switch mb-2">
@@ -142,7 +142,7 @@
                         </div>
 
                         <div class="col-md-4">
-                            <div class="p-3 rounded-3 border h-100 bg-white module-box shadow-sm">
+                            <div class="p-3 rounded-3 border h-100 attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-primary mb-3"><i class="bi bi-tree me-2" aria-hidden="true"></i>{{ __('Fazendas e Talhões') }}</h6>
                                 @if(auth()->user()->hasPermission('farm_full'))
                                     <div class="form-check form-switch mb-2">
@@ -161,7 +161,7 @@
 
                         {{-- REPETIR A MESMA LÓGICA PARA AMOSTRAS, EQUIPAMENTOS E SENSOREAIS --}}
                         <div class="col-md-3">
-                            <div class="p-3 rounded-3 border bg-light module-box shadow-sm">
+                            <div class="p-3 rounded-3 border attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-dark mb-3">{{ __('Amostras') }}</h6>
                                 @if(auth()->user()->hasPermission('sample_full'))
                                     <div class="form-check form-switch mb-2">
@@ -179,7 +179,7 @@
                         </div>
 
                         <div class="col-md-3">
-                            <div class="p-3 rounded-3 border bg-light module-box shadow-sm">
+                            <div class="p-3 rounded-3 border attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-dark mb-3">{{ __('Equipamentos') }}</h6>
                                 @if(auth()->user()->hasPermission('machine_full'))
                                     <div class="form-check form-switch mb-2">
@@ -197,7 +197,7 @@
                         </div>
 
                         <div class="col-md-3">
-                            <div class="p-3 rounded-3 border bg-light module-box shadow-sm">
+                            <div class="p-3 rounded-3 border attribute-panel module-box shadow-sm">
                                 <h6 class="fw-bold small text-uppercase text-dark mb-3">{{ __('Perfis Sensoriais') }}</h6>
                                 @if(auth()->user()->hasPermission('sensory_full'))
                                     <div class="form-check form-switch mb-2">
@@ -241,7 +241,7 @@
 </div>
 
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     // A seleção total atua apenas nas permissões que o formulário oferece ao usuário.
     $('.master-switch').on('change', function() {
         let isChecked = $(this).is(':checked');

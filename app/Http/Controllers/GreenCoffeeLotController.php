@@ -114,7 +114,9 @@ public function index(Request $request)
         }
     }
 
-    $ultimasSaidas = \App\Models\StockMovement::with(['lote' => fn ($query) => $query->without('attachments')])
+    $ultimasSaidas = \App\Models\StockMovement::with([
+        'lote' => fn ($query) => $query->without(['attachments', 'locations', 'sensoryProfile'])->select(['id', 'reference']),
+    ])
         ->where('type', 'out')
         ->latest()
         ->take(2)

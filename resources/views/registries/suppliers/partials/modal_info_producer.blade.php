@@ -1,8 +1,8 @@
-<div class="modal fade" id="modalInfoProducer{{ $p->id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal" id="modalInfoProducer{{ $p->id }}" tabindex="-1" aria-hidden="true" aria-labelledby="supplierProducerTitle{{ $p->id }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
             <div class="modal-header border-0 bg-light">
-                <h5 class="fw-bold mb-0 text-info"><i class="bi bi-person-badge me-2"></i>{{ __('Ficha do Produtor') }}</h5>
+                <h5 class="fw-bold mb-0 text-info" id="supplierProducerTitle{{ $p->id }}"><i class="bi bi-person-badge me-2" aria-hidden="true"></i>{{ __('Ficha do Produtor') }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
@@ -25,26 +25,43 @@
                 <h6 class="fw-bold small border-bottom pb-2 mb-3 text-uppercase text-secondary">{{ __('Fazendas Vinculadas') }}</h6>
                 <div class="list-group list-group-flush mb-4">
                     @forelse($p->farms as $farm)
-                        <div class="list-group-item px-0 py-2 d-flex align-items-center border-0">
+                        <div class="list-group-item px-0 py-2 d-flex align-items-center gap-2 border-0">
                             <i class="bi bi-patch-check-fill text-success me-2"></i>
-                            <span class="small fw-bold">{{ $farm->name }}</span>
-                            <span class="ms-auto badge bg-light text-dark border fw-normal">{{ $farm->city }}/{{ $farm->state }}</span>
+                            <div>
+                                <span class="small fw-bold">{{ $farm->name }}</span>
+                                @if($farm->city)
+                                    <small class="d-block text-muted">{{ $farm->city }}{{ $farm->state ? '/' . $farm->state : '' }}</small>
+                                @endif
+                                @if($farm->companies->isNotEmpty())
+                                    <small class="d-block text-muted">{{ __('Via fazenda: :names', ['names' => $farm->companies->pluck('name')->implode(', ')]) }}</small>
+                                @endif
+                            </div>
+                            @include('registries.suppliers.partials.unlink_button', [
+                                'pair' => ['producer', $p->id, 'farm', $farm->id], 'relatedName' => $farm->name,
+                            ])
                         </div>
                     @empty
                         <p class="small text-muted italic">{{ __('Nenhuma fazenda vinculada.') }}</p>
                     @endforelse
                 </div>
 
-                <h6 class="fw-bold small border-bottom pb-2 mb-3 text-uppercase text-secondary">{{ __('Empresas Vinculadas') }}</h6>
+                <h6 class="fw-bold small border-bottom pb-2 mb-3 text-uppercase text-secondary">{{ __('Empresas vinculadas diretamente') }}</h6>
                 <div class="list-group list-group-flush mb-4">
                     @forelse($p->companies as $company)
                         <div class="list-group-item px-0 py-2 d-flex align-items-center border-0">
                             <i class="bi bi-buildings text-primary me-2"></i>
-                            <span class="small fw-bold">{{ $company->name }}</span>
-                            <span class="ms-auto badge bg-primary bg-opacity-10 text-primary border-0 fw-bold" style="font-size: 0.6rem;">{{ $company->action_type }}</span>
+                            <div>
+                                <span class="small fw-bold">{{ $company->name }}</span>
+                                @if($company->action_type)
+                                    <small class="d-block text-muted">{{ __($company->action_type) }}</small>
+                                @endif
+                            </div>
+                            @include('registries.suppliers.partials.unlink_button', [
+                                'pair' => ['producer', $p->id, 'company', $company->id], 'relatedName' => $company->name,
+                            ])
                         </div>
                     @empty
-                        <p class="small text-muted italic">{{ __('Nenhum vínculo com empresas.') }}</p>
+                        <p class="small text-muted italic">{{ __('Nenhuma empresa vinculada diretamente.') }}</p>
                     @endforelse
                 </div>
 
@@ -64,9 +81,7 @@
                     @endforelse
                 </div>
             </div>
-            <div class="modal-footer border-0 p-4 bg-light rounded-bottom">
-                <button type="button" class="btn btn-dark px-4 rounded-pill fw-bold w-100" data-bs-dismiss="modal">{{ __('Fechar') }}</button>
-            </div>
+            @include('registries.suppliers.partials.details_footer', ['supplier' => $p, 'type' => 'producer'])
         </div>
     </div>
 </div>

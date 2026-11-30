@@ -1,5 +1,10 @@
 @extends('layouts.app')
 
+@push('page-dependencies')
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+@endpush
+
 @section('title', __('Cupping'))
 
 @section('content')
@@ -235,13 +240,13 @@
                                             @foreach($activeAttributes as $attr)
                                                 <th>{{ $attr['short'] }}</th>
                                             @endforeach
-                                            <th class="col-web-sca">{{ __('SCA (MÉDIA)') }}</th>
+                                            <th class="col-web-sca">{{ $session->profile->isQuick() ? __('Resultado rápido') : __('SCA (MÉDIA)') }}</th>
                                             <th class="col-web-btn">Info</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                     @foreach($session->items as $item)
-                                        @php $finalScaAvg = $item->evaluations->avg('final_score') ?? 0; @endphp
+                                        @php $finalScaAvg = $item->evaluations->avg('report_score'); @endphp
                                         <tr class="border-bottom">
                                             <td class="col-web-info">
                                                 <div class="fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">#{{ $item->position }} - {{ $item->nickname }}</div>
@@ -258,7 +263,12 @@
                                                 </td>
                                             @endforeach
 
-                                            <td class="col-web-sca"><span class="sca-pill">{{ number_format($finalScaAvg, 2) }}</span></td>
+                                            <td class="col-web-sca">
+                                                <span class="sca-pill">{{ $finalScaAvg !== null ? \App\Support\LocalizedNumber::format($finalScaAvg, 2) : '—' }}</span>
+                                                @if($session->profile->isQuick())
+                                                    <small class="d-block">{{ $item->evaluations->reject->is_invalid->pluck('classification_summary')->filter()->unique()->implode(' / ') }}</small>
+                                                @endif
+                                            </td>
                                             <td class="col-web-btn">
                                                 <button type="button" class="btn btn-sm text-primary border-0" onclick="openCupInfo({{ $item->id }})"><i class="bi bi-eye-fill"></i></button>
                                             </td>
@@ -276,10 +286,8 @@
     </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    (() => {
+    document.addEventListener('DOMContentLoaded', () => {
         const stats = @json($stats);
         const canvas = document.getElementById('labChart');
         const status = document.getElementById('labChartStatus');
@@ -320,7 +328,7 @@
             status.textContent = @json(__('Nenhuma mesa no período.'));
             status.hidden = false;
         }
-    })();
+    });
 
     let cupCount = 0;
     let currentEditingIndex = null;
@@ -575,43 +583,10 @@
 </div>
 
 {{-- MODAIS --}}
-<div class="modal fade" id="modalCupTechInfo" tabindex="-1" aria-hidden="true" style="z-index: 1100;"><div class="modal-dialog modal-dialog-centered" id="tech-modal-content"></div></div>
-<div class="modal fade" id="modalGeneralInfo" tabindex="-1" aria-hidden="true" style="z-index: 1110;"><div class="modal-dialog modal-dialog-centered" id="general-modal-content"></div></div>
+<div class="modal fade" id="modalCupTechInfo" tabindex="-1" aria-hidden="true" style="z-index: 1100;"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" id="tech-modal-content"></div></div>
+<div class="modal fade" id="modalGeneralInfo" tabindex="-1" aria-hidden="true" style="z-index: 1110;"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" id="general-modal-content"></div></div>
 
 @include('laboratory.partials.modal_create_cupping')
 @include('laboratory.partials.modal_filter')
 
-@push('scripts')
-<script>
-    // Definimos a função no escopo global (window) no arquivo principal
-    window.gerarRelatorioPdf = function() {
-        console.log("Botão disparado com sucesso!");
-
-        // Buscamos o select dentro do modal aberto
-        const select = document.getElementById('selectProvadorPdf');
-        
-        if (!select) {
-            alert(@json(__('Erro: Campo de seleção não encontrado. Tente fechar e abrir o modal novamente.')));
-            return;
-        }
-
-        const val = select.value;
-        if (!val || val === "") {
-            alert(@json(__('Por favor, selecione um provador na lista.')));
-            return;
-        }
-
-        // Pegamos o ID da sessão que está guardado no select (via data-attribute ou variável)
-        // Como o ID muda por mesa, vamos buscar o valor dinâmico
-        const sessionId = select.getAttribute('data-session-id');
-        
-        // Construímos a URL. 
-        // Nota: O caminho '/laboratory/cupping-pdf/' deve bater com seu web.php
-        const finalUrl = `/laboratory/cupping-pdf/${sessionId}?target=${val}`;
-
-        console.log("Abrindo PDF:", finalUrl);
-        window.open(finalUrl, '_blank');
-    };
-</script>
-@endpush
 @endsection

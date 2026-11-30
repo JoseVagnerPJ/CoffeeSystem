@@ -68,7 +68,7 @@
 </div>
 
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     $('#saida_lot_id').on('change', function() {
         const selectedOption = $(this).find(':selected');
         const weight = selectedOption.data('weight');

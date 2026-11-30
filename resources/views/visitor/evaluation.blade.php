@@ -1,26 +1,20 @@
 <?php
-/**
- * Q-Grader: Sistema de Avaliação SCA
- * Ajuste: Pop-up persistente ao arrastar
- */
-
-$session = [
-    'id' => 123,
-    'title' => 'Mesa Especial Sul de Minas',
-    'is_blind' => true,
-    'users_count' => 3,
-    'finished_users_count' => 2,
-    'profile' => [
-        'eval_fragrance' => 1, 'eval_flavor' => 1, 'eval_aftertaste' => 1,
-        'eval_acidity' => 1, 'eval_body' => 1, 'eval_balance' => 1,
-        'eval_uniformity' => 1, 'eval_clean_cup' => 1, 'eval_sweetness' => 1,
-        'eval_overall' => 1, 'eval_defects' => 1, 'show_roast_level' => 1,
-        'show_fragrance_scales' => 1, 'show_intensity_scales' => 1, 'show_defect_details' => 1
-    ],
-    'items' => [
-        ['id' => 10, 'position' => 1, 'nickname' => 'Amostra A', 'notes' => 'Nota de teste', 'sample' => ['name' => 'Bourbon Amarelo', 'variety' => 'Catuaí']],
-        ['id' => 11, 'position' => 2, 'nickname' => 'Amostra B', 'notes' => '', 'sample' => ['name' => 'Geisha', 'variety' => 'Geisha']]
-    ]
+$singleCup = $singleCup ?? false;
+$visitorSubmit = $singleCup ? null : route('visitor.submit', $session->uuid, false);
+$visitorSuccess = $singleCup ? null : route('visitor.success', $session->uuid, false);
+$draftKey = $singleCup ? null : "cupping_draft_{$session->id}_" . session('visitor_id');
+$blind = $session->is_blind && (!$singleCup || $session->status !== 'finalizado');
+$sessionData = [
+    'title' => $session->title,
+    'is_blind' => $blind,
+    'profile' => $profileFlags ?? $session->profile->getAttributes(),
+    'items' => $session->items->sortBy('position')->values()->map(fn ($item) => [
+        'id' => $item->id,
+        'position' => $item->position,
+        'nickname' => $blind ? null : $item->nickname,
+        'notes' => $blind ? null : $item->notes,
+        'sample' => $blind ? null : $item->sample?->name,
+    ])->all(),
 ];
 
 $scaConfig = [
@@ -60,7 +54,7 @@ $scaConfig = [
         .info-block { padding: 16px; border-bottom: 1.5px solid var(--q-border, #eee); margin-bottom: 12px; display: flex; gap: 10px; background: var(--q-surface, #fff); }
         .notes-preview { background: var(--q-surface, #f8f9fa); border-radius: 8px; padding: 8px; font-size: 11px; font-style: italic; color: var(--q-muted, #666); flex: 1; max-height: 50px; overflow: hidden; }
 
-        .attribute-block { margin-bottom: 30px; position: relative; }
+        .attribute-block { margin-bottom: 20px; padding: 1rem; position: relative; }
         .attr-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
         .attr-label { font-weight: bold; font-size: 16px; color: var(--q-coffee-ink, #3E2723); }
         .attr-value { color: var(--q-coffee-ink, var(--coffee-brown)); font-weight: 900; font-size: 22px; }
@@ -97,7 +91,7 @@ $scaConfig = [
             width: 100%; 
             height: 12px; 
             border-radius: 10px; 
-            background: var(--q-muted-surface, #eee);
+            background: var(--q-border, #d9cec3);
             outline: none;
         }
         
@@ -128,14 +122,14 @@ $scaConfig = [
 </head>
 <body>
 
-<div class="app-bar">{{ __('Mesa:') }} <?= htmlspecialchars($session['title']) ?></div>
+<div class="app-bar">{{ __('Mesa:') }} {{ $sessionData['title'] }}</div>
 
 <div class="cup-selector" id="cupList">
-    <?php foreach($session['items'] as $index => $item): ?>
+    <?php foreach($sessionData['items'] as $index => $item): ?>
     <div class="cup-card <?= $index === 0 ? 'active' : '' ?>" onclick="switchCup(<?= $index ?>)" id="card-<?= $index ?>">
-        <div style="font-size: 8px; color: var(--q-muted, #999); font-weight: bold;">#<?= $index + 1 ?></div>
+        <div style="font-size: 8px; color: var(--q-muted, #999); font-weight: bold;">#<?= $item['position'] ?></div>
         <div style="font-size: 9px; color: var(--q-muted, #666); white-space: nowrap; overflow: hidden;">
-            {{ $session['is_blind'] ? '----' : ($item['nickname'] ?: __('Xícara')) }}
+            {{ $sessionData['is_blind'] ? '----' : ($item['nickname'] ?: __('Xícara')) }}
         </div>
         <div style="font-size: 22px; margin: 4px 0;">☕</div>
         <div class="score" id="score-<?= $index ?>">0.00</div>
@@ -157,7 +151,7 @@ $scaConfig = [
 
 <div class="container mt-2">
     <form id="cuppingForm">
-        <?php if($session['profile']['show_roast_level']): ?>
+        <?php if($sessionData['profile']['show_roast_level']): ?>
         <div class="p-3 bg-light rounded mb-4 border text-center">
             <label class="text-secondary fw-bold mb-2 small d-block">{{ __('COR DA TORRA') }}</label>
             <div class="d-flex justify-content-around">
@@ -172,8 +166,8 @@ $scaConfig = [
 
         <div id="scaAttributes">
             <?php foreach($scaConfig as $key => $attr): 
-                if($session['profile'][$key]): ?>
-                    <div class="attribute-block">
+                if($sessionData['profile'][$key]): ?>
+                    <div class="attribute-block attribute-panel rounded-3 border">
                         <div class="attr-header">
                             <span class="attr-label">{{ __($attr['label']) }}</span>
                             <span class="attr-value" id="val-<?= $attr['field'] ?>">6.00</span>
@@ -211,7 +205,7 @@ $scaConfig = [
                         <?php else: ?>
                             <div class="range-container">
                                 <div class="slider-tooltip" id="tip-<?= $attr['field'] ?>"><span>6.0</span></div>
-                                <input type="range" min="6" max="10" step="0.01" value="6" 
+                                <input type="range" min="6" max="10" step="0.01" value="6" aria-label="{{ __($attr['label']) }}"
                                        oninput="handleSlider('<?= $attr['field'] ?>', this)" 
                                        onmousedown="toggleTip('<?= $attr['field'] ?>', true)"
                                        onmouseup="toggleTip('<?= $attr['field'] ?>', false)"
@@ -229,7 +223,7 @@ $scaConfig = [
                                 </div>
                             </div>
 
-                            <?php if(isset($attr['subs']) && $session['profile'][$attr['flag']]): ?>
+                            <?php if(isset($attr['subs']) && $sessionData['profile'][$attr['flag']]): ?>
                                 <div class="mt-3 ms-3 border-start ps-3">
                                     <?php foreach($attr['subs'] as $sub): ?>
                                         <div class="mb-3 position-relative">
@@ -239,7 +233,7 @@ $scaConfig = [
                                             </div>
                                             <div class="range-container py-2">
                                                 <div class="slider-tooltip" id="tip-<?= $sub['field'] ?>" style="height:32px; width:32px; font-size:11px;"><span>6.0</span></div>
-                                                <input type="range" min="6" max="10" step="0.1" value="6" 
+                                                <input type="range" min="{{ $singleCup ? 1 : 6 }}" max="{{ $singleCup ? 5 : 10 }}" step="{{ $singleCup ? 1 : 0.1 }}" value="{{ $singleCup ? 1 : 6 }}" aria-label="{{ __($attr['label']) }} · {{ __($sub['label']) }}"
                                                        oninput="handleSlider('<?= $sub['field'] ?>', this)"
                                                        onmousedown="toggleTip('<?= $sub['field'] ?>', true)"
                                                        onmouseup="toggleTip('<?= $sub['field'] ?>', false)"
@@ -256,29 +250,42 @@ $scaConfig = [
             <?php endif; endforeach; ?>
         </div>
 
-        <button type="button" class="btn btn-success w-100 fw-bold py-3 mb-5" onclick="finalize()">{{ __('FINALIZAR PROVA') }}</button>
+        <p id="sca-submit-error" role="alert" class="text-danger" hidden></p>
+        <button type="button" id="sca-submit" class="btn btn-success w-100 fw-bold py-3 mb-5" onclick="finalize()">{{ $singleCup ? __('Salvar protocolo SCA') : __('FINALIZAR PROVA') }}</button>
     </form>
 </div>
 
 <script>
-const session = <?= json_encode($session) ?>;
-const config = <?= json_encode($scaConfig) ?>;
+const session = {{ \Illuminate\Support\Js::from($sessionData) }};
+const config = {{ \Illuminate\Support\Js::from($scaConfig) }};
+const singleCup = @json($singleCup);
+const visitorSubmit = @json($visitorSubmit);
+const visitorSuccess = @json($visitorSuccess);
+const draftKey = @json($draftKey);
 let currentIndex = 0;
 let evals = [];
 
-function init() {
-    const saved = localStorage.getItem('cupping_draft_' + session.id);
-    evals = saved ? JSON.parse(saved) : session.items.map(item => {
+function init(values = null) {
+    let drafts = [];
+    if (!singleCup) {
+        try {
+            drafts = JSON.parse(localStorage.getItem(draftKey) || '[]');
+        } catch {}
+    }
+    evals = session.items.map(item => {
         let obj = { cupping_item_id: item.id, tags: '', observations: '', defects_cups: 0, defects_intensity: 2, defects: 0, roast_level: 0 };
         Object.values(config).forEach(c => {
-            if(c.field !== 'defects') {
+            if(c.field !== 'defects' && document.getElementById('val-' + c.field)) {
                 obj[c.field] = ['uniformity', 'clean_cup', 'sweetness'].includes(c.field) ? 10.0 : 6.0;
-                if(c.subs) c.subs.forEach(s => obj[s.field] = 6.0);
+                if(c.subs) c.subs.forEach(sub => {
+                    if (document.getElementById('val-' + sub.field)) obj[sub.field] = singleCup ? 1 : 6;
+                });
             }
         });
-        return obj;
+        return { ...obj, ...(singleCup ? values : drafts.find(draft => draft.cupping_item_id === item.id)), cupping_item_id: item.id };
     });
-    switchCup(0);
+    if (evals.length) switchCup(0);
+    else document.getElementById('sca-submit').disabled = true;
 }
 
 function switchCup(index) {
@@ -289,7 +296,7 @@ function switchCup(index) {
 
     document.getElementById('displayPosition').innerText = '#' + item.position;
     document.getElementById('displayName').innerText = session.is_blind ? '----' : (item.nickname || @json(__('Xícara')));
-    document.getElementById('displaySample').innerText = session.is_blind ? '----' : (item.sample.name || @json(__('Avulsa')));
+    document.getElementById('displaySample').innerText = session.is_blind ? '----' : (item.sample || @json(__('Avulsa')));
     document.getElementById('displayNotes').innerText = session.is_blind ? '----' : (item.notes || @json(__('Sem notas.')));
 
     Object.keys(data).forEach(key => {
@@ -304,7 +311,10 @@ function switchCup(index) {
 
     updateBinaryUI();
     setRoast(data.roast_level, false);
-    updateDefectCups(0);
+    if (document.getElementById('defect-cups')) {
+        document.getElementById(data.defects_intensity === 4 ? 'int4' : 'int2').checked = true;
+        updateDefectCups(0);
+    }
     updateAllScores();
 }
 
@@ -397,18 +407,56 @@ function updateAllScores() {
 }
 
 function saveDraft() {
-    localStorage.setItem('cupping_draft_' + session.id, JSON.stringify(evals));
-}
-
-function finalize() {
-    if(confirm(@json(__('Deseja enviar a prova?')))) {
-        console.log(evals);
-        localStorage.removeItem('cupping_draft_' + session.id);
-        alert(@json(__('Enviado!')));
+    if (!singleCup) {
+        try { localStorage.setItem(draftKey, JSON.stringify(evals)); } catch {}
     }
 }
 
-init();
+async function finalize() {
+    if (!evals.length) return;
+    const button = document.getElementById('sca-submit');
+    const error = document.getElementById('sca-submit-error');
+    error.hidden = true;
+    if (singleCup) {
+        const values = { ...evals[0] };
+        if (values.defects_cups === 0) values.defects_intensity = 0;
+        button.disabled = true;
+        window.parent.postMessage({ type: 'q-taster-sca-result', values }, window.location.origin);
+        return;
+    }
+    if (!confirm(@json(__('Deseja enviar a prova?')))) return;
+    button.disabled = true;
+    try {
+        const response = await fetch(visitorSubmit, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': @json(csrf_token()) },
+            body: JSON.stringify({ evaluations: evals }),
+        });
+        if (!response.ok) throw new Error();
+        try { localStorage.removeItem(draftKey); } catch {}
+        window.location.assign(visitorSuccess);
+    } catch {
+        showSaveError();
+    }
+}
+
+function showSaveError() {
+    const error = document.getElementById('sca-submit-error');
+    error.textContent = @json(__('Falha ao salvar o protocolo. Tente novamente.'));
+    error.hidden = false;
+    document.getElementById('sca-submit').disabled = false;
+}
+
+if (singleCup) {
+    window.addEventListener('message', event => {
+        if (event.source !== window.parent || event.origin !== window.location.origin) return;
+        if (event.data?.type === 'q-taster-sca-values') init(event.data.values);
+        if (event.data?.type === 'q-taster-sca-error') showSaveError();
+    });
+    window.parent.postMessage({ type: 'q-taster-sca-ready' }, window.location.origin);
+} else {
+    init();
+}
 </script>
 </body>
 </html>

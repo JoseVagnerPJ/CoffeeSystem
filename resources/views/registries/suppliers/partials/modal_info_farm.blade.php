@@ -1,8 +1,8 @@
-<div class="modal fade" id="modalInfoFarm{{ $f->id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal" id="modalInfoFarm{{ $f->id }}" tabindex="-1" aria-hidden="true" aria-labelledby="supplierFarmTitle{{ $f->id }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 20px;">
             <div class="modal-header border-0 bg-light">
-                <h5 class="fw-bold mb-0 text-info"><i class="bi bi-map me-2"></i>{{ __('Dados da Fazenda') }}</h5>
+                <h5 class="fw-bold mb-0 text-info" id="supplierFarmTitle{{ $f->id }}"><i class="bi bi-map me-2" aria-hidden="true"></i>{{ __('Dados da Fazenda') }}</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
@@ -44,6 +44,9 @@
                         <div class="d-flex align-items-center mb-1 bg-light p-2 rounded">
                             <i class="bi bi-person-circle text-secondary me-2"></i>
                             <span class="small fw-bold">{{ $prod->name }}</span>
+                            @include('registries.suppliers.partials.unlink_button', [
+                                'pair' => ['producer', $prod->id, 'farm', $f->id], 'relatedName' => $prod->name,
+                            ])
                         </div>
                     @empty
                         <span class="text-muted small italic">{{ __('Nenhum produtor vinculado.') }}</span>
@@ -56,6 +59,9 @@
                         <div class="d-flex align-items-center mb-1 bg-light p-2 rounded">
                             <i class="bi bi-buildings text-secondary me-2"></i>
                             <span class="small fw-bold">{{ $comp->name }}</span>
+                            @include('registries.suppliers.partials.unlink_button', [
+                                'pair' => ['farm', $f->id, 'company', $comp->id], 'relatedName' => $comp->name,
+                            ])
                         </div>
                     @empty
                         <span class="text-muted small italic">{{ __('Nenhuma empresa vinculada.') }}</span>
@@ -78,9 +84,7 @@
                     @endforelse
                 </div>
             </div>
-            <div class="modal-footer border-0 p-4 bg-light rounded-bottom">
-                <button type="button" class="btn btn-dark px-4 rounded-pill fw-bold w-100" data-bs-dismiss="modal">{{ __('Fechar') }}</button>
-            </div>
+            @include('registries.suppliers.partials.details_footer', ['supplier' => $f, 'type' => 'farm'])
         </div>
     </div>
 </div>

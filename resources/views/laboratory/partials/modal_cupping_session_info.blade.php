@@ -19,7 +19,6 @@
             <div class="col-md-3 border-end">
                 <small class="text-muted d-block text-uppercase">{{ __('Protocolo') }}</small>
                 <span class="fw-bold text-dark">{{ $session->profile->name }}</span>
-                <div class="small text-muted">SCA</div>
             </div>
             <div class="col-md-3">
                 <small class="text-muted d-block text-uppercase">{{ __('Total Xícaras') }}</small>
@@ -27,47 +26,15 @@
             </div>
         </div>
 
-        {{-- SEÇÃO DE EXPORTAÇÃO PDF --}}
-        <div class="card border-primary mb-4" style="border-radius: 12px; background-color: var(--q-info-surface, #f0f7ff);">
-            <div class="card-body">
-                <h6 class="fw-bold small text-uppercase mb-3 text-primary"><i class="bi bi-file-pdf-fill me-1"></i> {{ __('Exportar Relatório de Prova') }}</h6>
-                <div class="row g-2">
-                    <div class="col-md-8">
-                        <select id="selectProvadorPdf" data-session-id="{{ $session->id }}" class="form-select border-primary">
-                            <option value="" disabled selected hidden>{{ __('Selecione um provador...') }}</option>
-                            
-                            @php
-                                $internalTasters = $session->evaluations->whereNotNull('user_id')->groupBy('user_id');
-                            @endphp
-
-                            @if($internalTasters->count() > 0)
-                                <optgroup label="Provadores Internos">
-                                    @foreach($internalTasters as $userId => $evals)
-                                        <option value="user_{{ $userId }}">{{ $evals->first()->user->name }}</option>
-                                    @endforeach
-                                </optgroup>
-                            @endif
-
-                            @if($session->visitors->count() > 0)
-                                <optgroup label="Visitantes">
-                                    @foreach($session->visitors as $visitor)
-                                        <option value="visitor_{{ $visitor->id }}">{{ $visitor->name }}</option>
-                                    @endforeach
-                                </optgroup>
-                            @endif
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <button type="button" class="btn btn-primary w-100 fw-bold" onclick="window.gerarRelatorioPdf()">
-                            <i class="bi bi-download me-1"></i> {{ __('Gerar PDF') }}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+        @php $internalTasters = $session->evaluations->whereNotNull('user_id')->groupBy('user_id'); @endphp
+        @unless($session->profile->isQuick())
+            @include('laboratory.partials.cupping_pdf_export', ['evaluations' => $session->evaluations])
+        @endunless
 
         {{-- QR CODE / LINK --}}
-        @if($session->status !== 'finalizado')
+        @if($session->status !== 'finalizado' && $session->profile->isQuick())
+            <a class="btn btn-primary mb-4" href="{{ route('laboratory.q-taster.index') }}">{{ __('Fazer avaliação no Q-Taster') }}</a>
+        @elseif($session->status !== 'finalizado')
         <div class="card bg-light border-0 mb-4" style="border-radius: 12px;">
             <div class="card-body">
                 <div class="row align-items-center text-center text-md-start">

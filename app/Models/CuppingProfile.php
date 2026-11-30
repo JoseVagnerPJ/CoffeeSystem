@@ -11,6 +11,9 @@ class CuppingProfile extends Model
 {
     use HasFactory, BelongsToCompany;
 
+    public const QUICK = 'quick';
+    public const SCA = 'sca';
+
     // Relaciona as opções do perfil aos campos de pontuação da avaliação.
     public const SCORE_FIELDS = [
         'eval_fragrance' => 'fragrance_aroma',
@@ -25,10 +28,41 @@ class CuppingProfile extends Model
         'eval_overall' => 'overall',
     ];
 
+    public const TECHNICAL_FLAGS = [
+        'eval_defects', 'show_roast_level', 'show_fragrance_scales', 'show_intensity_scales', 'show_defect_details',
+    ];
+
+    public static function provisionDefaults(int $companyId): void
+    {
+        foreach ([self::SCA => 'Protocolo SCA Completo', self::QUICK => 'Avaliação Rápida'] as $preset => $name) {
+            static::withoutGlobalScopes()->firstOrCreate(
+                ['main_company_id' => $companyId, 'preset' => $preset],
+                ['name' => $name] + array_fill_keys(array_merge(array_keys(self::SCORE_FIELDS), self::TECHNICAL_FLAGS), $preset === self::SCA)
+            );
+        }
+    }
+
+    public function isQuick(): bool
+    {
+        return $this->preset === self::QUICK;
+    }
+
+    public function supportsScaForm(): bool
+    {
+        foreach (array_merge(array_keys(self::SCORE_FIELDS), self::TECHNICAL_FLAGS) as $flag) {
+            if (!$this->$flag) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     protected $fillable = [
         'main_company_id',
         'name',
         'description',
+        'preset',
         
         'eval_fragrance',
         'eval_flavor',

@@ -79,7 +79,7 @@
 
                     {{-- Filtro por Pontuação SCA --}}
                     <div class="mb-2">
-                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Intervalo de Pontuação (Média SCA)') }}</label>
+                        <label class="small fw-bold text-muted text-uppercase mb-1">{{ __('Intervalo da média de notas') }}</label>
                         <div class="row g-2 align-items-center">
                             <div class="col-5">
                                 <input type="number" min="0" max="100" step="0.01" name="min_score" class="form-control form-control-sm border-light-subtle bg-light text-center"

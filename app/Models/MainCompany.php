@@ -10,6 +10,11 @@ class MainCompany extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        static::created(fn (MainCompany $company) => CuppingProfile::provisionDefaults($company->id));
+    }
+
     protected $fillable = [
         'name', 
         'cnpj', 
