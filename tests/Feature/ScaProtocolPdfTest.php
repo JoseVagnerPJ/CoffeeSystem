@@ -44,7 +44,8 @@ class ScaProtocolPdfTest extends TestCase
         $pdf = $response->getContent();
         $this->assertStringStartsWith('%PDF-', $pdf);
         $this->assertSame(2, preg_match_all('~/Type /Page\b~', $pdf));
-        $this->assertGreaterThanOrEqual(2, preg_match_all('~/Subtype /Form\b~', $pdf));
+        $this->assertSame(2, preg_match_all('~/Subtype /Image\b~', $pdf));
+        $this->assertStringNotContainsString('/SMask', $pdf);
     }
 
     public function test_custom_profile_without_a_complete_evaluation_cannot_export_sca(): void
@@ -102,6 +103,8 @@ class ScaProtocolPdfTest extends TestCase
             ->assertOk()->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '_Xicara_2.pdf"');
         $this->assertSame(1, preg_match_all('~/Type /Page\b~', $response->getContent()));
+        $this->assertSame(1, preg_match_all('~/Subtype /Image\b~', $response->getContent()));
+        $this->assertStringNotContainsString('/SMask', $response->getContent());
 
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $otherTaster->id, 'cupping_item_id' => $item->id]))
             ->assertNotFound();

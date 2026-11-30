@@ -6,14 +6,17 @@ use App\Models\Cup;
 use App\Models\CuppingProfile;
 use App\Models\CuppingSession;
 use Illuminate\Support\Collection;
-use setasign\Fpdi\Tfpdf\Fpdi;
+use tFPDF;
 
 class ScaProtocolPdf
 {
     private const MARGIN = 18;
     private const GAP = 5;
+    private const TEMPLATE_WIDTH = 2574;
     private const INITIAL_TOP = 24;
+    private const INITIAL_HEIGHT = 860;
     private const ADDITIONAL_TOP = 16;
+    private const ADDITIONAL_HEIGHT = 456;
     private const ADDITIONAL_PER_PAGE = 4;
 
     // Coordinates in points from the top left of resources/pdf/sca/adicional.pdf.
@@ -37,7 +40,7 @@ class ScaProtocolPdf
         'body_level' => 1243,
     ];
 
-    private Fpdi $pdf;
+    private tFPDF $pdf;
     private float $scale;
     private float $left;
     private float $top;
@@ -48,7 +51,7 @@ class ScaProtocolPdf
     /** @param Collection<int, Cup> $evaluations */
     public function render(CuppingSession $session, string $evaluatorName, Collection $evaluations): string
     {
-        $this->pdf = new Fpdi('L', 'pt', 'A4');
+        $this->pdf = new tFPDF('L', 'pt', 'A4');
         $this->pdf->SetMargins(self::MARGIN, self::MARGIN);
         $this->pdf->SetAutoPageBreak(false);
         $this->pdf->SetTitle(__('Ficha SCA - Mesa :number', ['number' => $session->id]), true);
@@ -59,19 +62,16 @@ class ScaProtocolPdf
         $this->pdf->SetLineWidth(1.55);
         $this->continuations = [];
 
-        $initial = $this->importTrimmedPage('inicial.pdf', self::INITIAL_TOP, 884);
-        $additional = $this->importTrimmedPage('adicional.pdf', self::ADDITIONAL_TOP, 472);
         $pageWidth = $this->pdf->GetPageWidth();
         $pageHeight = $this->pdf->GetPageHeight();
-        $size = $this->pdf->getTemplateSize($additional);
         $this->scale = min(
-            ($pageWidth - 2 * self::MARGIN) / $size['width'],
+            ($pageWidth - 2 * self::MARGIN) / self::TEMPLATE_WIDTH,
             ($pageHeight - 2 * self::MARGIN - (self::ADDITIONAL_PER_PAGE - 1) * self::GAP)
-                / (self::ADDITIONAL_PER_PAGE * $size['height'])
+                / (self::ADDITIONAL_PER_PAGE * self::ADDITIONAL_HEIGHT)
         );
-        $width = $size['width'] * $this->scale;
+        $width = self::TEMPLATE_WIDTH * $this->scale;
         $this->left = ($pageWidth - $width) / 2;
-        $additionalHeight = $size['height'] * $this->scale;
+        $additionalHeight = self::ADDITIONAL_HEIGHT * $this->scale;
         $pageBottom = $pageHeight - self::MARGIN;
         $byItem = $evaluations->keyBy('cupping_item_id');
 
@@ -84,8 +84,10 @@ class ScaProtocolPdf
                 $nextTop = self::MARGIN;
             }
 
-            $background = $first ? $initial : $additional;
-            $size = $this->pdf->useTemplate($background, $this->left, $nextTop, $width);
+            // Opaque copies avoid the transparency masks in the original PDFs that some mobile readers omit.
+            $background = resource_path($first ? 'pdf/sca/inicial.png' : 'pdf/sca/adicional.png');
+            $height = $first ? self::INITIAL_HEIGHT * $this->scale : $additionalHeight;
+            $this->pdf->Image($background, $this->left, $nextTop, $width, $height);
             $this->top = $nextTop - ($first ? self::INITIAL_TOP : self::ADDITIONAL_TOP) * $this->scale;
             // The same sample block was placed 1 pt left and 412 pt down in the first template.
             $this->sampleX = $first ? -1 : 0;
@@ -94,25 +96,13 @@ class ScaProtocolPdf
                 $this->drawHeader($session, $evaluatorName, $evaluations, $byItem->count() < $session->items->count());
             }
             $this->drawSample($item->position, $byItem->get($item->id));
-            $nextTop += $size['height'] + self::GAP;
+            $nextTop += $height + self::GAP;
             $first = false;
         }
 
         $this->drawContinuations();
 
         return $this->pdf->Output('S');
-    }
-
-    private function importTrimmedPage(string $filename, int $top, int $bottom): int
-    {
-        $this->pdf->setSourceFile(resource_path('pdf/sca/' . $filename));
-        $page = $this->pdf->importPage(1);
-        $size = $this->pdf->getTemplateSize($page);
-        $template = $this->pdf->beginTemplate($size['width'], $bottom - $top);
-        $this->pdf->useImportedPage($page, 0, -$top);
-        $this->pdf->endTemplate();
-
-        return $template;
     }
 
     private function drawHeader(CuppingSession $session, string $evaluatorName, Collection $evaluations, bool $missingSamples): void
