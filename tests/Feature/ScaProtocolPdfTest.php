@@ -37,7 +37,7 @@ class ScaProtocolPdfTest extends TestCase
         $this->assertGreaterThanOrEqual(2, preg_match_all('~/Subtype /Form\b~', $pdf));
     }
 
-    public function test_profile_without_all_scales_keeps_the_existing_summary_pdf(): void
+    public function test_legacy_profile_can_export_the_original_form_and_the_summary(): void
     {
         [$taster, $session] = $this->makeCuppingSession(1, ['show_fragrance_scales' => false]);
         $item = $session->items()->firstOrFail();
@@ -47,10 +47,18 @@ class ScaProtocolPdfTest extends TestCase
         ]);
 
         $this->actingAs($taster)->get(route('laboratory.session-info', $session))
-            ->assertOk()->assertSee('Gerar PDF')->assertDontSee('Gerar ficha SCA');
-        $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id]))
+            ->assertOk()->assertSee('Gerar PDF resumido')->assertSee('Gerar ficha SCA');
+        $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
             ->assertOk()->assertHeader('Content-Type', 'application/pdf')
             ->assertHeader('Content-Disposition', 'inline; filename="Relatorio_SCA_Mesa_' . $session->id . '.pdf"');
+        $form = $this->get(route('laboratory.cupping-pdf', [
+            $session, 'target' => 'user_' . $taster->id,
+        ]))->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '.pdf"');
+        $this->assertStringContainsString('/Subtype /Form', $form->getContent());
+        Sanctum::actingAs($taster);
+        $mobile = $this->get('/api/cupping/sessions/' . $session->id . '/pdf')
+            ->assertOk()->assertHeader('Content-Disposition', 'attachment; filename="Mesa_' . $session->id . '.pdf"');
+        $this->assertStringContainsString('/Subtype /Form', $mobile->getContent());
         $this->get(route('laboratory.cupping-info', $item))->assertOk()->assertDontSee('Imprimir ficha SCA');
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'cupping_item_id' => $item->id]))
             ->assertNotFound();

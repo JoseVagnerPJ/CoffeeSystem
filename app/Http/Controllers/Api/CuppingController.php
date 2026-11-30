@@ -77,17 +77,6 @@ private function hideBlindSamples(CuppingSession $session): void
     }
 }
 
-public function generatePdf($id, Request $request) {
-    $user = $request->user();
-    $mesa = CuppingSession::where('main_company_id', $user->main_company_id)->with('mainCompany')->findOrFail($id);
-    $evaluations = Cup::where('user_id', $user->id)
-        ->whereHas('item', fn($query) => $query->where('cupping_session_id', $mesa->id))
-        ->with('item.sample')->get();
-
-    $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.sca_form', compact('mesa', 'user', 'evaluations'))->setPaper('a4', 'landscape');
-    return $pdf->download("Mesa_{$id}.pdf");
-}
-
 public function getProfiles(Request $request)
 {
     $profiles = CuppingProfile::where('main_company_id', $request->user()->main_company_id)

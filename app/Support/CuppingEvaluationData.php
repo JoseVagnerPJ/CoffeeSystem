@@ -48,8 +48,9 @@ class CuppingEvaluationData
         ])->validate();
 
         $classification = $data['beverage_classification'] ?? null;
-        if (in_array($classification, ['Especial', 'Bebida Dura'], true) && !isset($data['quick_score'])) {
-            throw ValidationException::withMessages(['quick_score' => __('Informe a nota geral.')]);
+        if (in_array($classification, ['Especial', 'Bebida Dura'], true)
+            && (!isset($data['quick_score']) || $data['quick_score'] < 70)) {
+            throw ValidationException::withMessages(['quick_score' => __('Informe uma nota geral de 70 a 100.')]);
         }
         if (isset($data['all_cups_affected'])) {
             if (!in_array($classification, ['Riado', 'Rio', 'Riozona'], true)

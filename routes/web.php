@@ -97,7 +97,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
 
         Route::prefix('q-taster')->name('laboratory.q-taster.')->middleware('can:use-q-taster')->group(function () use ($laboratoryWorkspace) {
             Route::get('/', [QTasterController::class, 'index'])->middleware($laboratoryWorkspace)->name('index');
-            Route::get('/sca/{id}', [QTasterController::class, 'sca'])->whereNumber('id')->name('sca');
             Route::prefix('data')->group(function () {
                 Route::get('/cupping/sessions', [CuppingController::class, 'index'])->name('sessions');
                 Route::get('/cupping/sessions/{id}', [CuppingController::class, 'show'])->whereNumber('id')->name('show');

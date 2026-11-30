@@ -1382,8 +1382,8 @@
     "Média de notas mínima": "Minimum average score",
     "Média de notas máxima": "Maximum average score",
     "Intervalo da média de notas": "Average score range",
-    "Informe a nota geral.": "Enter the overall score.",
-    "Voltar à prova": "Back to the cupping session",
+    "Informe uma nota geral de 70 a 100.": "Enter an overall score from 70 to 100.",
+    "Gerar PDF resumido": "Generate summary PDF",
     "Salvar protocolo SCA": "Save SCA protocol",
     "Falha ao salvar o protocolo. Tente novamente.": "Could not save the protocol. Try again."
 }

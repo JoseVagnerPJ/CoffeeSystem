@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CuppingController;
+use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\RoastController;
 use App\Http\Middleware\RequireCompanyModule;
@@ -32,7 +33,7 @@ Route::middleware(['auth:sanctum', 'company.active'])->group(function () {
         Route::post('/cupping/sessions/{id}/join', [CuppingController::class, 'joinSession']);
         Route::post('/cupping/sessions/finish', [CuppingController::class, 'finishEvaluations']);
         Route::get('cupping/profiles', [CuppingController::class, 'getProfiles']);
-        Route::get('cupping/sessions/{id}/pdf', [CuppingController::class, 'generatePdf']);
+        Route::get('cupping/sessions/{id}/pdf', [LaboratoryController::class, 'generateOwnPdf'])->whereNumber('id');
         
         Route::get('/tags', [TagController::class, 'index']);
 

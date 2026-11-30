@@ -100,29 +100,35 @@ class QTasterWebTest extends TestCase
             'items' => [
                 ['position' => 1, 'is_avulso' => true],
                 ['position' => 2, 'is_avulso' => true],
+                ['position' => 3, 'is_avulso' => true],
             ],
         ])->assertCreated()->json();
-        [$first, $second] = array_column($session['items'], 'id');
-        $this->get(route('laboratory.q-taster.sca', $second))->assertOk()
-            ->assertHeader('X-Frame-Options', 'SAMEORIGIN')
-            ->assertSee('Triagem de café')->assertSee('COR DA TORRA')->assertSee('Salvar protocolo SCA')
-            ->assertSee('q-taster-sca-ready')->assertDontSee('Mesa Especial Sul de Minas');
+        [$first, $second, $third] = array_column($session['items'], 'id');
         $send = route('laboratory.q-taster.finish');
         $classification = ['cupping_item_id' => $second, 'beverage_classification' => 'Riado',
             'affected_cups' => 3, 'all_cups_affected' => false];
         $this->postJson($send, ['evaluations' => [['cupping_item_id' => $first, 'beverage_classification' => 'Especial']]])
             ->assertStatus(422);
         $this->postJson($send, ['evaluations' => [[
+            'cupping_item_id' => $first, 'beverage_classification' => 'Bebida Dura', 'quick_score' => 69,
+        ]]])->assertStatus(422);
+        $this->postJson($send, ['evaluations' => [[
             'cupping_item_id' => $second, 'beverage_classification' => 'Riozona', 'all_cups_affected' => false,
         ]]])->assertStatus(422);
         $this->postJson($send, ['evaluations' => [$classification + ['prepared_cups' => 2]]])->assertStatus(422);
         $this->postJson($send, ['evaluations' => [[
             'cupping_item_id' => $first, 'quick_score' => 85, 'beverage_classification' => 'Especial',
-        ], $classification + ['prepared_cups' => 5]]])->assertCreated();
+        ], $classification + ['prepared_cups' => 5], [
+            'cupping_item_id' => $third, 'beverage_classification' => 'Riozona', 'all_cups_affected' => true,
+        ] ]])->assertCreated();
 
         $evaluation = Cup::where('cupping_item_id', $first)->firstOrFail();
         $this->assertSame(85.0, $evaluation->report_score);
         $this->assertNull(Cup::where('cupping_item_id', $second)->firstOrFail()->report_score);
+        $this->assertDatabaseHas('cups', [
+            'cupping_item_id' => $third, 'beverage_classification' => 'Riozona',
+            'all_cups_affected' => true, 'affected_cups' => null,
+        ]);
         $this->getJson(route('laboratory.q-taster.show', $session['id']))
             ->assertOk()->assertJsonPath('status', 'finalizado');
         $this->get(route('laboratory.cupping-info', $second))->assertOk()->assertSee('3 de 5 xícaras · Riado');
