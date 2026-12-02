@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
@@ -55,6 +56,7 @@ class Cup extends Model
         'defect_intensity',
         'defects',
         'captured_sca_fields',
+        'sensory_descriptors',
         'quick_score',
         'beverage_classification',
         'affected_cups',
@@ -97,6 +99,7 @@ class Cup extends Model
         'defect_cups'      => 'integer',
         'defect_intensity' => 'integer',
         'captured_sca_fields' => 'array',
+        'sensory_descriptors' => 'array',
     ];
 
     public static function capturedScaFields(array $submission): array
@@ -119,13 +122,30 @@ class Cup extends Model
 
     public function canExportSca(CuppingProfile $profile): bool
     {
-        return !$this->is_invalid
+        return !$this->is_invalid && !$profile->isSensory()
             && ((!$profile->isQuick() && $profile->supportsScaForm()) || $this->hasCompleteSca());
     }
 
     public function getScaScoreAttribute(): ?float
     {
         return $this->hasCompleteSca() ? $this->final_score : null;
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(CupEvaluationRevision::class)->latest('id');
+    }
+
+    public function scoreSnapshot(): array
+    {
+        return [
+            'score' => $this->report_score,
+            'sca_score' => $this->sca_score,
+            'classification' => $this->beverage_classification,
+            'affected_cups' => $this->affected_cups,
+            'prepared_cups' => $this->prepared_cups,
+            'all_cups_affected' => $this->all_cups_affected,
+        ];
     }
 
     public function getReportScoreAttribute(): ?float
@@ -195,7 +215,10 @@ protected static function booted()
                          (float)$cup->uniformity + (float)$cup->clean_cup + 
                          (float)$cup->sweetness + (float)$cup->overall;
             
-            $cup->final_score = round($positives - $cup->defects, 2);
+            $score = round($positives - $cup->defects, 2);
+            $usesCompleteSca = $profile?->preset === CuppingProfile::SCA
+                || (($profile?->isQuick() || $profile?->supportsScaForm()) && $cup->hasCompleteSca());
+            $cup->final_score = $usesCompleteSca ? max(CuppingProfile::MIN_SCA_SCORE, $score) : $score;
         } else {
             $cup->final_score = 0;
         }

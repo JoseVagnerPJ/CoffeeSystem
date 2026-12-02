@@ -73,7 +73,7 @@
                                @unless($detailed) aria-current="true" @endunless>{{ __('Resumo das mesas') }}</a>
                             <a class="btn btn-sm {{ $detailed ? 'btn-dark' : 'btn-outline-secondary' }}"
                                href="{{ route('reports.index', $parameters + ['layout' => 'detail']) }}"
-                               @if($detailed) aria-current="true" @endif>{{ __('Detalhado por xícara') }}</a>
+                               @if($detailed) aria-current="true" @endif>{{ __('Detalhado por lote') }}</a>
                         </nav>
                     @endif
                     <a class="btn btn-sm btn-outline-secondary" href="{{ route('reports.index', \Illuminate\Support\Arr::except($parameters, ['layout']) + ['output' => 'csv']) }}">

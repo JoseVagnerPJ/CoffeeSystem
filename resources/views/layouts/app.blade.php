@@ -392,6 +392,11 @@
     @auth
         @include('components.list-tools')
         <script src="{{ asset('js/list-tools.js') }}" defer></script>
+        <script>
+            document.addEventListener('show.bs.modal', ({ target: modal }) => {
+                if (modal.closest('.table-responsive')) document.body.append(modal);
+            });
+        </script>
     @endauth
     @stack('scripts')
 </body>

@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\CuppingProfile;
 use App\Models\Cup;
+use App\Models\CuppingSession;
 use App\Models\MainCompany;
+use App\Models\Sample;
 use App\Models\User;
 use App\Support\OperationalReports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,13 +67,24 @@ class QTasterWebTest extends TestCase
         $this->postJson($send, $grades)->assertCreated();
         $this->getJson($detail)->assertOk()->assertJsonPath('status', 'aberto');
 
+        $this->postJson(route('laboratory.q-taster.join', $id))->assertOk();
+        $resumed = $this->getJson($detail)->assertOk()
+            ->assertJsonPath('own_finished', true)
+            ->assertJsonPath('items.0.own_evaluation.sweetness', 8.25);
+        $this->assertArrayNotHasKey('evaluations', $resumed->json('items.0'));
+        $edited = $grades;
+        $edited['evaluations'][0]['sweetness'] = 8.5;
+        $this->postJson($send, $edited + ['editing_existing' => true])->assertCreated();
+        $this->assertDatabaseCount('cups', 1);
+        $this->assertDatabaseCount('cup_evaluation_revisions', 0);
+
         $this->actingAs($owner)->postJson($send, $grades)->assertCreated();
         $this->postJson($send, $grades)->assertCreated();
         $this->getJson($detail)->assertOk()->assertJsonPath('status', 'finalizado')
             ->assertJsonPath('items.0.nickname', 'Origem reservada');
         $this->assertDatabaseCount('cups', 2);
         $this->assertDatabaseHas('cups', [
-            'cupping_item_id' => $item, 'user_id' => $taster->id, 'sweetness' => 8.25, 'observations' => 'Finalização longa',
+            'cupping_item_id' => $item, 'user_id' => $taster->id, 'sweetness' => 8.5, 'observations' => 'Finalização longa',
         ]);
         $this->assertDatabaseHas('tags', ['main_company_id' => $company->id, 'name' => 'Chocolate']);
 
@@ -90,7 +103,8 @@ class QTasterWebTest extends TestCase
         $this->assertSame('Avaliação Rápida', $profiles['quick']->name);
         $this->assertTrue($profiles['sca']->supportsScaForm());
         CuppingProfile::provisionDefaults($company->id);
-        $this->assertSame(2, CuppingProfile::where('main_company_id', $company->id)->count());
+        $this->assertSame('Avaliação Sensorial', $profiles['sensory']->name);
+        $this->assertSame(3, CuppingProfile::where('main_company_id', $company->id)->count());
         $this->actingAs($user)->delete(route('registries.cupping-profiles.destroy', $profiles['quick']))
             ->assertSessionHas('error');
 
@@ -134,7 +148,7 @@ class QTasterWebTest extends TestCase
         $this->get(route('laboratory.cupping-info', $second))->assertOk()
             ->assertSee('3 de 5 xícaras · Riado')->assertDontSee('Imprimir ficha SCA');
         $this->get(route('laboratory.session-info', $session['id']))->assertOk()
-            ->assertSee('Em mesas de Avaliação Rápida, preencha o Protocolo SCA Completo e exporte a ficha nos detalhes da xícara.')
+            ->assertSee('Em mesas de Avaliação Rápida, preencha o Protocolo SCA Completo e exporte a ficha nos detalhes do lote.')
             ->assertDontSee('Gerar ficha SCA');
 
         $pdf = route('laboratory.cupping-pdf', [
@@ -150,6 +164,9 @@ class QTasterWebTest extends TestCase
         $other = $this->makeUser($company, 'outro', ['lab_view' => true]);
         $this->actingAs($other)->patchJson($detail, ['sca' => $sca])->assertNotFound();
         $this->actingAs($user)->patchJson($detail, ['sca' => $sca])->assertNoContent();
+        $this->getJson(route('laboratory.q-taster.show', $session['id']))->assertOk()
+            ->assertJsonPath('pdf_protocols.sca', 'Protocolo SCA Completo')
+            ->assertJsonPath('items.0.pdf_targets.user_' . $user->id, $user->name);
         $evaluation->item->evaluations()->create([
             'main_company_id' => $company->id, 'user_id' => $other->id, 'beverage_classification' => 'Rio',
         ]);
@@ -175,8 +192,28 @@ class QTasterWebTest extends TestCase
         ])->assertCreated()->json();
         $fullItem = $full['items'][0]['id'];
         $this->postJson($send, ['evaluations' => [['cupping_item_id' => $fullItem, 'quick_score' => 85]]])->assertStatus(422);
+        $this->travelTo(now()->startOfMinute());
         $this->postJson($send, ['evaluations' => [['cupping_item_id' => $fullItem, 'sca' => $sca]]])->assertCreated();
-        $this->assertSame(84.75, Cup::where('cupping_item_id', $fullItem)->firstOrFail()->report_score);
+        $fullEvaluation = Cup::where('cupping_item_id', $fullItem)->firstOrFail();
+        $this->assertSame(84.75, $fullEvaluation->report_score);
+        $this->travel(5)->minutes();
+        $newSca = ['fragrance_aroma' => 9.25] + $sca;
+        $revise = route('laboratory.q-taster.evaluation.edit', $fullEvaluation);
+        $this->actingAs($other)->patchJson($revise, ['sca' => $newSca])->assertNotFound();
+        $this->actingAs($user)->patchJson($revise, ['sca' => $newSca])->assertNoContent();
+        $this->patchJson($revise, ['sca' => $newSca])->assertNoContent();
+
+        $this->assertSame(85.75, $fullEvaluation->fresh()->report_score);
+        $revision = $fullEvaluation->revisions()->sole();
+        $this->assertTrue($revision->previous_at->eq($fullEvaluation->updated_at));
+        $this->assertSame(300, $revision->previous_at->diffInSeconds($revision->edited_at));
+        $this->getJson(route('laboratory.q-taster.show', $full['id']))->assertOk()
+            ->assertJsonPath('items.0.evaluations.0.revisions.0.previous_scores.score', 84.75)
+            ->assertJsonPath('items.0.evaluations.0.revisions.0.current_scores.score', 85.75);
+        $this->get(route('laboratory.cupping-info', $fullItem))->assertOk()
+            ->assertSee('Avaliação editada')->assertSee('Editar minha avaliação')
+            ->assertSee('84,75')->assertSee('85,75');
+        $this->travelBack();
     }
 
     public function test_custom_profile_validates_and_records_only_its_enabled_sca_fields(): void
@@ -208,6 +245,124 @@ class QTasterWebTest extends TestCase
         $this->assertSame(93.25, $cup->report_score);
         $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $user->id]))
             ->assertNotFound();
+    }
+
+    public function test_sensory_profile_records_descriptors_by_attribute_and_renders_the_lot_wheel(): void
+    {
+        $company = MainCompany::create(['name' => 'Empresa de prova', 'cnpj' => '12345678901234', 'mod_lab' => true]);
+        $owner = $this->makeUser($company, 'provador', ['lab_full' => true]);
+        $other = $this->makeUser($company, 'outro', ['lab_view' => true]);
+        $profile = CuppingProfile::where('main_company_id', $company->id)->where('preset', CuppingProfile::SENSORY)->sole();
+        $session = $this->actingAs($owner)->postJson(route('laboratory.q-taster.store'), [
+            'title' => 'Mesa sensorial', 'cupping_profile_id' => $profile->id,
+            'items' => [['position' => 1, 'is_avulso' => true]],
+        ])->assertCreated()->json();
+        $item = $session['items'][0]['id'];
+        $show = route('laboratory.q-taster.show', $session['id']);
+        $this->getJson($show)->assertOk()->assertJsonPath('sensory_catalog.attributes.acidity.label', 'Tipo de acidez');
+        $this->actingAs($other)->postJson(route('laboratory.q-taster.join', $session['id']))->assertOk();
+        $this->actingAs($owner);
+
+        $visitor = \App\Models\CuppingSession::findOrFail($session['id'])->visitors()
+            ->create(['name' => 'Visitante', 'cpf' => '12345678900']);
+        $this->withSession(['visitor_id' => $visitor->id])
+            ->get(route('visitor.evaluation', $session['uuid']))->assertOk()->assertSee('Tipo de acidez');
+
+        $scores = ['acidity' => 8.75, 'defects_cups' => 0, 'defects_intensity' => 0]
+            + array_fill_keys(array_diff(CuppingProfile::SCORE_FIELDS, CuppingProfile::CUP_COUNT_FIELDS), 7.5);
+        $send = route('laboratory.q-taster.finish');
+        $grade = ['cupping_item_id' => $item, 'sca' => $scores];
+        $this->postJson($send, ['evaluations' => [$grade + ['sensory_descriptors' => ['acidity' => ['chocolate']]]]])
+            ->assertStatus(422)->assertJsonValidationErrors('sensory_descriptors');
+        $this->postJson($send, ['evaluations' => [$grade + [
+            'sensory_descriptors' => ['acidity' => ['citric'], 'flavor' => ['orange'], 'aftertaste' => ['orange']],
+        ]]])->assertCreated();
+        $defaults = Cup::where('cupping_item_id', $item)->where('user_id', $owner->id)->sole();
+        foreach (CuppingProfile::CUP_COUNT_FIELDS as $field) {
+            $this->assertSame(10.0, (float) $defaults->$field);
+        }
+        $this->actingAs($other)->postJson($send, ['evaluations' => [[
+            'cupping_item_id' => $item, 'sca' => ['sweetness' => 0] + $scores,
+            'sensory_descriptors' => ['acidity' => ['citric'], 'flavor' => ['chocolate']],
+        ]]])->assertCreated();
+
+        $this->getJson($show)->assertOk()->assertJsonPath('status', 'finalizado')
+            ->assertJsonFragment(['acidity' => ['citric'], 'aftertaste' => ['orange'], 'flavor' => ['orange']]);
+        $this->assertSame(0.0, (float) Cup::where('cupping_item_id', $item)->where('user_id', $other->id)->sole()->sweetness);
+        $modal = $this->get(route('laboratory.cupping-info', $item))->assertOk()
+            ->assertSee('Roda de sabores')->assertSee('Cítrica (2/2)')->assertSee('Laranja (1/2)')
+            ->assertSee('Chocolate (1/2)')->assertDontSee('Imprimir ficha SCA');
+        $this->assertMatchesRegularExpression('/class="sensory-wheel-label[^"]*"\s+style="[^"]+">Cítrica<\/span>/u', $modal->getContent());
+        $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $other->id, 'cupping_item_id' => $item]))
+            ->assertNotFound();
+    }
+
+    public function test_complete_sca_defaults_to_seventy_two_and_enforces_sixty_point_floor(): void
+    {
+        $company = MainCompany::create(['name' => 'Empresa de prova', 'cnpj' => '12345678901234', 'mod_lab' => true]);
+        $owner = $this->makeUser($company, 'provador', ['lab_full' => true]);
+        $profile = CuppingProfile::where('main_company_id', $company->id)->where('preset', CuppingProfile::SCA)->sole();
+        $session = $this->actingAs($owner)->postJson(route('laboratory.q-taster.store'), [
+            'title' => 'Mesa SCA', 'cupping_profile_id' => $profile->id,
+            'items' => [['position' => 1, 'is_avulso' => true], ['position' => 2, 'is_avulso' => true]],
+        ])->assertCreated()->json();
+        [$first, $second] = array_column($session['items'], 'id');
+        $tech = ['roast_level' => 1, 'fragrance_dry' => 3, 'fragrance_break' => 4, 'acidity_intensity' => 3, 'body_level' => 2,
+            'defects_cups' => 0, 'defects_intensity' => 0];
+        $this->postJson(route('laboratory.q-taster.finish'), ['evaluations' => [
+            ['cupping_item_id' => $first, 'sca' => $tech],
+            ['cupping_item_id' => $second, 'sca' => ['sweetness' => 0, 'defects_cups' => 5, 'defects_intensity' => 4] + $tech],
+        ]])->assertCreated();
+        $cups = Cup::whereIn('cupping_item_id', [$first, $second])->orderBy('cupping_item_id')->get();
+        $this->assertSame(72.0, $cups[0]->sca_score);
+        $this->assertSame(6.0, $cups[0]->acidity);
+        $this->assertSame(10.0, $cups[0]->sweetness);
+        $this->assertSame(60.0, $cups[1]->sca_score);
+        $this->assertSame(0.0, $cups[1]->sweetness);
+        $this->assertSame(20.0, $cups[1]->defects);
+    }
+
+    public function test_new_lots_default_to_manual_and_only_link_a_unique_sample_from_the_company(): void
+    {
+        $company = MainCompany::create(['name' => 'Empresa de prova', 'cnpj' => '12345678901234', 'mod_lab' => true]);
+        $foreign = MainCompany::create(['name' => 'Outra empresa', 'cnpj' => '43210987654321']);
+        $owner = $this->makeUser($company, 'provador', ['lab_full' => true]);
+        $attributes = ['receipt_date' => '2026-12-01', 'variety' => 'Catuaí', 'drying_process' => 'Natural',
+            'origin_type' => MainCompany::class, 'origin_id' => $company->id];
+        $sample = Sample::create(['main_company_id' => $company->id, 'name' => 'Amostra Única'] + $attributes);
+        foreach (range(1, 2) as $duplicate) {
+            Sample::create(['main_company_id' => $company->id, 'name' => 'Nome repetido'] + $attributes);
+        }
+        $foreignSample = Sample::create(['main_company_id' => $foreign->id, 'name' => 'Amostra externa',
+            'origin_id' => $foreign->id] + $attributes);
+        $profile = CuppingProfile::where('main_company_id', $company->id)->where('preset', CuppingProfile::SCA)->sole();
+        $data = ['title' => 'Mesa de teste', 'cupping_profile_id' => $profile->id, 'items' => [
+            ['position' => 1, 'variety' => 'Bourbon'],
+            ['position' => 2, 'sample_name' => 'Amostra Única'],
+            ['position' => 3, 'sample_name' => 'Nome repetido'],
+            ['position' => 4, 'sample_name' => 'Amostra externa'],
+        ]];
+
+        $this->actingAs($owner)->post(route('laboratory.store'), $data)->assertRedirect(route('laboratorio'));
+        $this->postJson(route('laboratory.q-taster.store'), $data)->assertCreated();
+        foreach (CuppingSession::with('items')->get() as $session) {
+            $items = $session->items->keyBy('position');
+            $this->assertEquals(1, $items[1]->is_avulso);
+            $this->assertSame('Lote 1', $items[1]->nickname);
+            $this->assertSame('Bourbon', $items[1]->variety);
+            $this->assertEquals(0, $items[2]->is_avulso);
+            $this->assertSame($sample->id, $items[2]->sample_id);
+            $this->assertSame('Catuaí', $items[2]->variety);
+            $this->assertNull($items[3]->sample_id);
+            $this->assertNull($items[4]->sample_id);
+        }
+
+        $data['items'] = [['position' => 1, 'sample_id' => $foreignSample->id]];
+        foreach (['laboratory.store', 'laboratory.q-taster.store'] as $route) {
+            $this->postJson(route($route), $data)->assertUnprocessable()
+                ->assertJsonValidationErrors('items.0.sample_id');
+        }
+        $this->assertDatabaseCount('cupping_sessions', 2);
     }
 
     private function makeUser(MainCompany $company, string $username, array $permissions): User

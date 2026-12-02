@@ -1,8 +1,8 @@
-<div class="modal fade" id="modalViewProfile{{ $profile->id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+<div class="modal fade" id="modalViewProfile{{ $profile->id }}" tabindex="-1" aria-hidden="true" aria-labelledby="modalViewProfileTitle{{ $profile->id }}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 15px;">
             <div class="modal-header border-0 ps-4 pt-4">
-                <h5 class="modal-title fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">
+                <h5 class="modal-title fw-bold" id="modalViewProfileTitle{{ $profile->id }}" style="color: var(--q-coffee-ink, var(--coffee-brown));">
                     <i class="bi bi-search me-2"></i>{{ __('Detalhes do Protocolo') }}
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -18,8 +18,11 @@
                 </div>
 
                 @if($profile->isQuick())
-                    <p class="mb-0">{{ __('Registre uma nota geral, a classificação da bebida e a quantidade de xícaras afetadas. O protocolo SCA pode ser preenchido por xícara.') }}</p>
+                    <p class="mb-0">{{ __('Registre uma nota geral, a classificação da bebida e a quantidade de xícaras afetadas. O protocolo SCA pode ser preenchido por lote.') }}</p>
                 @else
+                @if($profile->isSensory())
+                    <p class="mb-3">{{ __('Registre notas e descritores por atributo. A roda de sabores destaca os descritores encontrados no lote.') }}</p>
+                @endif
                 <div class="row g-3">
                     {{-- Coluna Atributos SCA --}}
                     <div class="col-md-12">

@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Support\OperationalTime;
 use App\Support\ScaProtocolPdf;
+use App\Support\CuppingPdfProtocols;
+use App\Support\CuppingLotSample;
 use Illuminate\Validation\Rule;
 
 class LaboratoryController extends Controller
@@ -43,7 +45,7 @@ class LaboratoryController extends Controller
             ->with([
                 'items:id,cupping_session_id,sample_id,position,nickname,is_avulso',
                 'items.sample:id,name',
-                'items.evaluations' => fn ($query) => $query->select($scoreColumns),
+                'items.evaluations' => fn ($query) => $query->select($scoreColumns)->withExists('revisions'),
                 'profile',
             ])
             ->withCount([
@@ -108,6 +110,7 @@ class LaboratoryController extends Controller
         
         $maxScore = Cup::where('main_company_id', $companyId)
             ->where('is_invalid', false)
+            ->whereDoesntHave('item.session.profile', fn ($profile) => $profile->where('preset', CuppingProfile::SENSORY))
             ->max('final_score') ?? 0;
 
         $filter = $request->get('chart_filter', 'M');
@@ -192,16 +195,20 @@ class LaboratoryController extends Controller
 
     public function store(Request $request)
     {
+        $companyId = $request->user()->main_company_id;
         $request->validate([
             'title' => 'required|string|max:255',
             'cupping_profile_id' => ['required', 'integer', Rule::exists('cupping_profiles', 'id')
-                ->where('main_company_id', $request->user()->main_company_id)],
-            'items' => 'required|array|min:1',
+                ->where('main_company_id', $companyId)],
+            'items' => 'required|array|min:1|max:50',
+            'items.*.position' => 'required|integer|min:1|max:50|distinct',
+            'items.*.nickname' => 'nullable|string|max:255',
+            'items.*.sample_name' => 'nullable|string|max:255',
+            'items.*.sample_id' => ['nullable', 'integer', Rule::exists('samples', 'id')->where('main_company_id', $companyId)],
         ]);
 
         try {
-            DB::transaction(function () use ($request) {
-                $companyId = Auth::user()->main_company_id;
+            DB::transaction(function () use ($request, $companyId) {
 
                 $session = CuppingSession::create([
                     'main_company_id'    => $companyId,
@@ -215,14 +222,15 @@ class LaboratoryController extends Controller
                 ]);
 
                 foreach ($request->items as $itemData) {
+                    $itemData = CuppingLotSample::resolve($itemData, $companyId);
                     $cupNotes = !empty($itemData['notes']) ? $itemData['notes'] : ($itemData['pre_roast_obs'] ?? null);
 
                     $session->items()->create([
                         'main_company_id' => $companyId,
                         'position'       => $itemData['position'],
-                        'is_avulso'      => ($itemData['is_avulso'] == "1"),
-                        'sample_id'      => $itemData['sample_id'] ?? null,
-                        'nickname'       => $itemData['nickname'] ?? null,
+                        'is_avulso'      => $itemData['is_avulso'],
+                        'sample_id'      => $itemData['sample_id'],
+                        'nickname'       => $itemData['nickname'],
                         'variety'        => $itemData['variety'] ?? null,
                         'drying_process' => $itemData['drying_process'] ?? null,
                         'fermentation'   => $itemData['fermentation'] ?? null,
@@ -271,6 +279,9 @@ class LaboratoryController extends Controller
     public function getCuppingInfo($id) 
     { 
         $item = CuppingItem::with(['sample', 'evaluations.user', 'evaluations.tags', 'session.profile', 'session.visitors'])->findOrFail($id);
+        if ($item->session->status === 'finalizado') {
+            $item->loadMissing('evaluations.revisions');
+        }
         
         $isMasked = $item->session->is_blind && 
                     $item->session->status !== 'finalizado' && 
@@ -283,6 +294,8 @@ class LaboratoryController extends Controller
     {
         $user = $request->user();
         abort_unless($user->hasPermission('lab_view') || $user->hasPermission('lab_full'), 403);
+        $protocol = $request->query('protocol', CuppingPdfProtocols::DEFAULT);
+        abort_unless($protocol === CuppingPdfProtocols::DEFAULT, 400, __('Selecione um protocolo de exportação válido.'));
         $target = $request->query('target');
         abort_unless(is_string($target) && preg_match('/^(user|visitor)_([1-9][0-9]*)$/D', $target, $matches),
             400, __('Provador não selecionado.'));
@@ -297,7 +310,7 @@ class LaboratoryController extends Controller
         $cupItemId = $request->query('cupping_item_id');
         abort_if($profile->isQuick() && !$request->query->has('cupping_item_id'), 404);
         if ($request->query->has('cupping_item_id')) {
-            abort_unless(is_string($cupItemId) && preg_match('/^[1-9][0-9]*$/D', $cupItemId), 400, __('Xícara inválida.'));
+            abort_unless(is_string($cupItemId) && preg_match('/^[1-9][0-9]*$/D', $cupItemId), 400, __('Lote inválido.'));
             $query->where('cupping_item_id', $cupItemId);
         }
 
@@ -311,7 +324,7 @@ class LaboratoryController extends Controller
 
         $evaluations = $query->with(['item.sample', 'tags'])->orderBy('id')->get()
             ->filter(fn (Cup $cup) => $cup->canExportSca($profile));
-        abort_if($evaluations->isEmpty(), 404, __('Nenhuma xícara avaliada no Protocolo SCA Completo por este provador.'));
+        abort_if($evaluations->isEmpty(), 404, __('Nenhum lote avaliado no Protocolo SCA Completo por este provador.'));
 
         $filename = 'Ficha_SCA_Mesa_' . $mesa->id;
         if ($cupItemId === null) {
@@ -321,7 +334,7 @@ class LaboratoryController extends Controller
             $evaluations = $evaluations->slice(-1);
             $item = $evaluations->first()->item;
             $mesa->setRelation('items', $item->newCollection([$item]));
-            $filename .= '_Xicara_' . $item->position;
+            $filename .= '_Lote_' . $item->position;
         }
 
         return response($protocolPdf->render($mesa, $evaluator->name, $evaluations), 200, [

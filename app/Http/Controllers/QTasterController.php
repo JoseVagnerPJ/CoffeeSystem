@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use App\Support\SensoryDescriptors;
 
 class QTasterController extends Controller
 {
@@ -19,6 +20,7 @@ class QTasterController extends Controller
                 'userId' => (int) $user->id,
                 'userName' => $user->name,
                 'canCreateSession' => $user->hasPermission('lab_full'),
+                'sensoryCatalog' => SensoryDescriptors::catalog(),
                 'returnUrl' => route('laboratorio', [], false),
             ],
         ])->header('Cache-Control', 'private, no-store');

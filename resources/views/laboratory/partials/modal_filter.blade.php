@@ -22,7 +22,7 @@
                             </div>
                             <div class="col-6">
                                 <input type="text" name="cup_nickname" class="form-control form-control-sm border-light-subtle bg-light" 
-                                       placeholder="{{ __('Apelido da Xícara') }}" value="{{ request('cup_nickname') }}">
+                                       placeholder="{{ __('Apelido do Lote') }}" value="{{ request('cup_nickname') }}">
                             </div>
                         </div>
                     </div>

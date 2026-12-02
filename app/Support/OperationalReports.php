@@ -14,7 +14,7 @@ class OperationalReports
         return array_filter([
             'stock' => [__('Estoque verde'), __('Saldo dos lotes por fornecedor e perfil sensorial.'), 'bi-box-seam'],
             'movements' => [__('Movimentações de estoque'), __('Entradas, saídas e ajustes registrados no estoque.'), 'bi-arrow-left-right'],
-            'laboratory' => [__('Mesas de prova'), __('Protocolos, xícaras, avaliações e médias de notas.'), 'bi-clipboard-pulse'],
+            'laboratory' => [__('Mesas de prova'), __('Protocolos, lotes, avaliações e médias de notas.'), 'bi-clipboard-pulse'],
             'roasting' => [__('Ciclos de torra'), __('Acompanhe pesos, rendimento e situação por torrador.'), 'bi-fire'],
         ], fn ($report, $key) => AnalyticsAccess::allows($user, $key), ARRAY_FILTER_USE_BOTH);
     }

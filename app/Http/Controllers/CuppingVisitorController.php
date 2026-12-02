@@ -9,6 +9,8 @@ use App\Models\CuppingItem;
 use App\Models\Cup;
 use App\Models\Tag;
 use App\Support\WorkModule;
+use App\Support\CuppingEvaluationData;
+use App\Support\SensoryDescriptors;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Validation\Rule;
@@ -93,16 +95,28 @@ class CuppingVisitorController extends Controller
             'evaluations.*.cupping_item_id' => ['required', 'integer', 'distinct',
                 Rule::exists('cupping_items', 'id')->where('cupping_session_id', $session->id),
             ],
+            'evaluations.*.sensory_descriptors' => 'nullable|array',
         ]);
 
+        $sensoryData = [];
+        if ($session->profile->isSensory()) {
+            foreach ($request->evaluations as $eval) {
+                if ((int) ($eval['defects_cups'] ?? 0) === 0) {
+                    $eval['defects_intensity'] = 0;
+                }
+                $sensoryData[$eval['cupping_item_id']] = CuppingEvaluationData::sca($eval, $session->profile) + [
+                    'sensory_descriptors' => SensoryDescriptors::validate($eval['sensory_descriptors'] ?? []),
+                ];
+            }
+        }
         try {
-            DB::transaction(function () use ($request, $session, $visitor) {
+            DB::transaction(function () use ($request, $session, $visitor, $sensoryData) {
                 $session->visitors()->lockForUpdate()->findOrFail($visitor->id);
                 foreach ($request->evaluations as $eval) {
                     $cup = Cup::where('main_company_id', $session->main_company_id)->forVisitor($visitor)
                         ->orderByDesc('cupping_visitor_id')->updateOrCreate(
                         ['cupping_item_id' => $eval['cupping_item_id']],
-                        [
+                        ($sensoryData[$eval['cupping_item_id']] ?? []) + [
                             'main_company_id'   => $session->main_company_id,
                             'cupping_visitor_id' => $visitor->id,
                             'visitor_name'      => $visitor->name,

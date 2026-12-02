@@ -37,11 +37,11 @@
                 <thead>
                     <tr>
                         <th scope="col">#</th>
-                        <th scope="col" class="lab-report-cup-name">{{ __('Amostra / Xícara') }}</th>
+                        <th scope="col" class="lab-report-cup-name">{{ __('Lote / Amostra') }}</th>
                         @foreach($activeAttributes as $attr)
                             <th scope="col">{{ $attr['short'] }}</th>
                         @endforeach
-                        <th scope="col">{{ $session->profile?->isQuick() ? __('Resultado rápido') : 'SCA' }}</th>
+                        <th scope="col">{{ $session->profile?->isQuick() ? __('Resultado rápido') : ($session->profile?->isSensory() ? __('Nota geral') : 'SCA') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -64,7 +64,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ 3 + $activeAttributes->count() }}" class="text-muted">{{ __('Nenhuma xícara cadastrada.') }}</td></tr>
+                        <tr><td colspan="{{ 3 + $activeAttributes->count() }}" class="text-muted">{{ __('Nenhum lote cadastrado.') }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

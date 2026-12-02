@@ -3,6 +3,7 @@ $visitorSubmit = route('visitor.submit', $session->uuid, false);
 $visitorSuccess = route('visitor.success', $session->uuid, false);
 $draftKey = "cupping_draft_{$session->id}_" . session('visitor_id');
 $blind = $session->is_blind;
+$sensoryCatalog = $session->profile->isSensory() ? \App\Support\SensoryDescriptors::catalog() : null;
 $sessionData = [
     'title' => $session->title,
     'is_blind' => $blind,
@@ -128,7 +129,7 @@ $scaConfig = [
     <div class="cup-card <?= $index === 0 ? 'active' : '' ?>" onclick="switchCup(<?= $index ?>)" id="card-<?= $index ?>">
         <div style="font-size: 8px; color: var(--q-muted, #999); font-weight: bold;">#<?= $item['position'] ?></div>
         <div style="font-size: 9px; color: var(--q-muted, #666); white-space: nowrap; overflow: hidden;">
-            {{ $sessionData['is_blind'] ? '----' : ($item['nickname'] ?: __('Xícara')) }}
+            {{ $sessionData['is_blind'] ? '----' : ($item['nickname'] ?: __('Lote')) }}
         </div>
         <div style="font-size: 22px; margin: 4px 0;">☕</div>
         <div class="score" id="score-<?= $index ?>">0.00</div>
@@ -244,6 +245,25 @@ $scaConfig = [
                                 </div>
                             <?php endif; ?>
                         <?php endif; ?>
+                        @if($sensoryCatalog && isset($sensoryCatalog['attributes'][$attr['field']]))
+                            <details class="border rounded p-2 mt-3">
+                                <summary class="fw-semibold">{{ $sensoryCatalog['attributes'][$attr['field']]['label'] }}</summary>
+                                @foreach(\App\Support\SensoryDescriptors::groupsFor($sensoryCatalog, $attr['field']) as $group => $notes)
+                                    <fieldset class="mt-2">
+                                        <legend class="small fw-bold mb-1">{{ $group }}</legend>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            @foreach($notes as $code => $note)
+                                                <label class="d-inline-flex align-items-center gap-2 border rounded px-2 py-2">
+                                                    <input type="checkbox" class="form-check-input m-0" data-sensory-field="{{ $attr['field'] }}"
+                                                           value="{{ $code }}" onchange="setSensoryDescriptor(this)">
+                                                    {{ $note }}
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                    </fieldset>
+                                @endforeach
+                            </details>
+                        @endif
                         <hr class="text-light">
                     </div>
             <?php endif; endforeach; ?>
@@ -260,6 +280,7 @@ const config = {{ \Illuminate\Support\Js::from($scaConfig) }};
 const visitorSubmit = @json($visitorSubmit);
 const visitorSuccess = @json($visitorSuccess);
 const draftKey = @json($draftKey);
+const usesScaFloor = @json($session->profile->supportsScaForm());
 let currentIndex = 0;
 let evals = [];
 
@@ -289,7 +310,7 @@ function switchCup(index) {
     const data = evals[index];
 
     document.getElementById('displayPosition').innerText = '#' + item.position;
-    document.getElementById('displayName').innerText = session.is_blind ? '----' : (item.nickname || @json(__('Xícara')));
+    document.getElementById('displayName').innerText = session.is_blind ? '----' : (item.nickname || @json(__('Lote')));
     document.getElementById('displaySample').innerText = session.is_blind ? '----' : (item.sample || @json(__('Avulsa')));
     document.getElementById('displayNotes').innerText = session.is_blind ? '----' : (item.notes || @json(__('Sem notas.')));
 
@@ -304,6 +325,9 @@ function switchCup(index) {
     });
 
     updateBinaryUI();
+    document.querySelectorAll('[data-sensory-field]').forEach(input => {
+        input.checked = (data.sensory_descriptors?.[input.dataset.sensoryField] ?? []).includes(input.value);
+    });
     setRoast(data.roast_level, false);
     if (document.getElementById('defect-cups')) {
         document.getElementById(data.defects_intensity === 4 ? 'int4' : 'int2').checked = true;
@@ -319,6 +343,18 @@ function toggleTip(field, show) {
         if(show) tip.classList.add('visible');
         else setTimeout(() => tip.classList.remove('visible'), 300);
     }
+}
+
+function setSensoryDescriptor(input) {
+    const evaluation = evals[currentIndex];
+    const descriptors = evaluation.sensory_descriptors ??= {};
+    const field = input.dataset.sensoryField;
+    const values = new Set(descriptors[field] ?? []);
+    if (input.checked) values.add(input.value);
+    else values.delete(input.value);
+    if (values.size) descriptors[field] = Array.from(values);
+    else delete descriptors[field];
+    saveDraft();
 }
 
 function handleSlider(field, el) {
@@ -396,6 +432,7 @@ function updateAllScores() {
         let total = 0;
         Object.values(config).forEach(c => { if(c.field !== 'defects') total += parseFloat(ev[c.field] || 0); });
         total -= parseFloat(ev.defects || 0);
+        if (usesScaFloor) total = Math.max(60, total);
         if(document.getElementById('score-' + i)) document.getElementById('score-' + i).innerText = total.toFixed(2);
     });
 }

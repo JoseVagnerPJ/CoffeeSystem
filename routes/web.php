@@ -103,6 +103,7 @@ Route::middleware(['auth', 'company.active'])->group(function () {
                 Route::post('/cupping/sessions/{id}/join', [CuppingController::class, 'joinSession'])->whereNumber('id')->name('join');
                 Route::post('/cupping/sessions/finish', [CuppingController::class, 'finishEvaluations'])->name('finish');
                 Route::patch('/cupping/evaluations/{id}/sca', [CuppingController::class, 'saveCupSca'])->whereNumber('id')->name('cup-sca');
+                Route::patch('/cupping/evaluations/{id}', [CuppingController::class, 'editEvaluation'])->whereNumber('id')->name('evaluation.edit');
                 Route::get('/cupping/profiles', [CuppingController::class, 'getProfiles'])->middleware('can:lab_full')->name('profiles');
                 Route::post('/cupping/sessions', [CuppingController::class, 'startSession'])->middleware('can:lab_full')->name('store');
                 Route::get('/samples/search', [SampleController::class, 'search'])->middleware('can:lab_full')->name('samples');

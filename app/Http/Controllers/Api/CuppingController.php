@@ -14,6 +14,9 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use App\Support\OperationalTime;
 use App\Support\CuppingEvaluationData;
+use App\Support\CuppingPdfProtocols;
+use App\Support\CuppingLotSample;
+use App\Support\SensoryDescriptors;
 use App\Models\CuppingProfile;
 
 class CuppingController extends Controller
@@ -60,8 +63,30 @@ public function show(Request $request, $id)
         ])
         ->findOrFail($id);
     $this->hideBlindSamples($session);
+    if ($session->profile->isSensory()) {
+        $session->setAttribute('sensory_catalog', SensoryDescriptors::catalog());
+    }
+    if ($session->status === 'aberto') {
+        $session->setAttribute('own_finished', $session->users()
+            ->where('users.id', $request->user()->id)->wherePivot('has_finished', true)->exists());
+    } elseif ($session->status === 'finalizado') {
+        $session->loadMissing(['items.evaluations.revisions', 'visitors']);
+        $session->makeHidden('visitors');
+        $session->setAttribute('pdf_protocols', CuppingPdfProtocols::options());
+    }
     foreach ($session->items as $item) {
-        $item->evaluations->each->append(['report_score', 'classification_summary', 'sca_score']);
+        $item->evaluations->each->append(['report_score', 'classification_summary', 'sca_score'])
+            ->each->makeHidden('visitor_cpf');
+        if ($session->status === 'aberto') {
+            $own = $item->evaluations->where('user_id', $request->user()->id)->where('is_invalid', false)->first();
+            $item->setAttribute('own_evaluation', $own);
+            if ($session->is_blind) {
+                $item->setVisible(['id', 'position', 'own_evaluation']);
+            }
+        } elseif ($session->status === 'finalizado') {
+            $item->setAttribute('pdf_targets', (object) CuppingPdfProtocols::targets($session, $item->evaluations));
+            $item->setAttribute('pdf_url', route('laboratory.cupping-pdf', $session, false));
+        }
     }
 
     return response()->json($session);
@@ -98,9 +123,10 @@ public function getProfiles(Request $request)
         'notes' => 'nullable|string',
         'items' => 'required|array|min:1|max:50',
         'items.*.position' => 'required|integer|min:1|max:50|distinct',
-        'items.*.is_avulso' => 'required|boolean',
+        'items.*.is_avulso' => 'sometimes|boolean',
         'items.*.sample_id' => ['nullable', 'integer', Rule::exists('samples', 'id')->where('main_company_id', $companyId)],
-        'items.*.nickname' => 'nullable|string',
+        'items.*.sample_name' => 'nullable|string|max:255',
+        'items.*.nickname' => 'nullable|string|max:255',
         'items.*.variety' => 'nullable|string',
         'items.*.drying_process' => 'nullable|string',
         'items.*.fermentation' => 'nullable|string',
@@ -137,12 +163,13 @@ public function getProfiles(Request $request)
         ]);
 
         foreach ($data['items'] as $itemData) {
+            $itemData = CuppingLotSample::resolve($itemData, $user->main_company_id);
             $session->items()->create([
                 'main_company_id' => $user->main_company_id,
                 'position'        => $itemData['position'],
                 'is_avulso'       => $itemData['is_avulso'],
-                'sample_id'       => $itemData['sample_id'] ?? null,
-                'nickname'        => $itemData['nickname'] ?? null,
+                'sample_id'       => $itemData['sample_id'],
+                'nickname'        => $itemData['nickname'],
                 'variety'         => $itemData['variety'] ?? null,
                 'drying_process'  => $itemData['drying_process'] ?? null,
                 'fermentation'    => $itemData['fermentation'] ?? null,
@@ -150,6 +177,8 @@ public function getProfiles(Request $request)
                 'screen'          => $itemData['screen'] ?? null,
                 'altitude'        => $itemData['altitude'] ?? null,
                 'crop'            => $itemData['crop'] ?? null,
+                'origin_id'       => $itemData['origin_id'] ?? null,
+                'origin_type'     => $itemData['origin_type'] ?? null,
                 'notes'           => $itemData['notes'] ?? null,
             ]);
         }
@@ -174,10 +203,7 @@ public function getProfiles(Request $request)
             $session = CuppingSession::where('main_company_id', $request->user()->main_company_id)
                 ->lockForUpdate()->findOrFail($id);
             abort_unless($session->status === 'aberto', 409, __('A mesa já foi finalizada.'));
-            DB::table('cupping_session_user')->updateOrInsert(
-                ['cupping_session_id' => $id, 'user_id' => $request->user()->id],
-                ['has_finished' => false, 'updated_at' => now()]
-            );
+            $session->users()->syncWithoutDetaching([$request->user()->id]);
         });
         
         return response()->json(['message' => __('Usuário entrou na mesa.')]);
@@ -211,6 +237,7 @@ public function finishEvaluations(Request $request)
             'evaluations.*.observations'      => 'nullable|string',
             'evaluations.*.tags'              => 'nullable|string',
             'evaluations.*.sca'               => 'nullable|array',
+            'evaluations.*.sensory_descriptors' => 'nullable|array',
             'evaluations.*.quick_score'       => 'nullable|numeric',
             'evaluations.*.beverage_classification' => 'nullable|string',
             'evaluations.*.affected_cups'     => 'nullable|integer',
@@ -220,12 +247,12 @@ public function finishEvaluations(Request $request)
 
         $user = $request->user();
         $itemIds = array_column($data['evaluations'], 'cupping_item_id');
-        DB::transaction(function () use ($data, $user, $itemIds) {
+        DB::transaction(function () use ($data, $user, $itemIds, $request) {
             $items = CuppingItem::where('main_company_id', $user->main_company_id)
                 ->whereKey($itemIds)->get(['id', 'cupping_session_id']);
             $sessionIds = $items->pluck('cupping_session_id')->unique();
             if ($items->count() !== count($itemIds) || $sessionIds->count() !== 1) {
-                throw ValidationException::withMessages(['evaluations' => __('Envie apenas xícaras da mesma mesa da sua empresa.')]);
+                throw ValidationException::withMessages(['evaluations' => __('Envie apenas lotes da mesma mesa da sua empresa.')]);
             }
             $session = CuppingSession::where('main_company_id', $user->main_company_id)
                 ->lockForUpdate()->findOrFail($sessionIds->first());
@@ -238,7 +265,7 @@ public function finishEvaluations(Request $request)
                 $alreadySubmitted = $participation->where('has_finished', true)->exists()
                     && Cup::where('user_id', $user->id)->where('main_company_id', $user->main_company_id)
                         ->whereIn('cupping_item_id', $itemIds)->count() === count($itemIds);
-                abort_unless($alreadySubmitted, 409, __('A mesa já foi finalizada.'));
+                abort_unless($alreadySubmitted && !$request->boolean('editing_existing'), 409, __('A mesa já foi finalizada.'));
                 return;
             }
 
@@ -248,9 +275,15 @@ public function finishEvaluations(Request $request)
                 $modeData = [];
                 if ($profile->isQuick()) {
                     $modeData = CuppingEvaluationData::quick($eval);
+                    if (array_key_exists('sca', $eval) && $eval['sca'] === null) {
+                        $modeData['captured_sca_fields'] = [];
+                    }
                 }
                 if ($profile->preset === CuppingProfile::SCA || ($profile->isQuick() && isset($eval['sca']))) {
                     $modeData += CuppingEvaluationData::sca($eval['sca'] ?? []);
+                } elseif ($profile->isSensory()) {
+                    $modeData += CuppingEvaluationData::sca($eval['sca'] ?? [], $profile);
+                    $modeData['sensory_descriptors'] = SensoryDescriptors::validate($eval['sensory_descriptors'] ?? []);
                 } elseif (isset($eval['sca'])) {
                     $modeData += CuppingEvaluationData::sca($eval['sca'], $profile);
                 }
@@ -283,17 +316,8 @@ public function finishEvaluations(Request $request)
                     ]) + ['observations' => $eval['observations'] ?? null]
                 );
 
-                // O app envia nomes separados por vírgulas. Sem tags no envio, os vínculos atuais são preservados.
-                if (!empty($eval['tags'])) {
-                    $tagNames = array_map('trim', explode(',', $eval['tags']));
-                    $tagIds = [];
-                    foreach ($tagNames as $name) {
-                        $tag = Tag::firstOrCreate(
-                            ['name' => $name, 'main_company_id' => $user->main_company_id]
-                        );
-                        $tagIds[$tag->id] = ['main_company_id' => $user->main_company_id];
-                    }
-                    $cup->tags()->sync($tagIds);
+                if (array_key_exists('tags', $eval)) {
+                    $this->syncTags($cup, $eval['tags']);
                 }
             }
 
@@ -308,31 +332,103 @@ public function finishEvaluations(Request $request)
 
     public function saveCupSca(Request $request, $id)
     {
-        $user = $request->user();
-        $data = CuppingEvaluationData::sca($request->validate(['sca' => 'required|array'])['sca']);
+        $data = $request->validate(['sca' => 'required|array']);
+        return $this->reviseEvaluation($request, $id, $data, true);
+    }
 
-        DB::transaction(function () use ($id, $user, $data) {
-            $cup = Cup::where('main_company_id', $user->main_company_id)->where('user_id', $user->id)
-                ->lockForUpdate()->findOrFail($id);
-            abort_unless($cup->item->session->profile->isQuick() && !$cup->is_invalid, 404);
-            $cup->update($data);
+    public function editEvaluation(Request $request, $id)
+    {
+        $data = $request->validate([
+            'sca' => 'nullable|array',
+            'quick' => 'nullable|array',
+            'sensory_descriptors' => 'nullable|array',
+            'observations' => 'nullable|string',
+            'tags' => 'nullable|string',
+        ]);
+        return $this->reviseEvaluation($request, $id, $data);
+    }
+
+    private function reviseEvaluation(Request $request, $id, array $data, bool $scaOnly = false)
+    {
+        $user = $request->user();
+        DB::transaction(function () use ($id, $user, $data, $scaOnly) {
+            $owned = Cup::where('main_company_id', $user->main_company_id)
+                ->where('user_id', $user->id)->where('is_invalid', false);
+            $sessionId = (clone $owned)->findOrFail($id)->item->cupping_session_id;
+            $session = CuppingSession::where('main_company_id', $user->main_company_id)
+                ->lockForUpdate()->findOrFail($sessionId);
+            abort_unless($session->status === 'finalizado', 409, __('Edite a prova pela mesa enquanto ela estiver aberta.'));
+
+            $cup = $owned->lockForUpdate()->findOrFail($id);
+            $profile = $session->profile;
+            abort_if($scaOnly && !$profile->isQuick(), 404);
+
+            $changes = [];
+            if ($profile->isQuick() && !$scaOnly) {
+                $changes = CuppingEvaluationData::quick($data['quick'] ?? []);
+            }
+            if (isset($data['sca']) || !$profile->isQuick()) {
+                $changes += CuppingEvaluationData::sca(
+                    $data['sca'] ?? [],
+                    $profile->isQuick() || $profile->preset === CuppingProfile::SCA ? null : $profile
+                );
+            } elseif (array_key_exists('sca', $data) && $cup->captured_sca_fields) {
+                $changes['captured_sca_fields'] = [];
+            }
+            if (array_key_exists('observations', $data)) {
+                $changes['observations'] = $data['observations'];
+            }
+            if ($profile->isSensory() && array_key_exists('sensory_descriptors', $data)) {
+                $changes['sensory_descriptors'] = SensoryDescriptors::validate($data['sensory_descriptors'] ?? []);
+            }
+
+            $previousScores = $cup->scoreSnapshot();
+            $previousAt = $cup->updated_at ?? $cup->created_at;
+            $cup->fill($changes);
+            $tagsChanged = array_key_exists('tags', $data) && $this->syncTags($cup, $data['tags']);
+            if ($cup->isDirty() || $tagsChanged) {
+                $instant = now();
+                $cup->updated_at = $instant;
+                $cup->save();
+                $cup->revisions()->create([
+                    'previous_scores' => $previousScores,
+                    'current_scores' => $cup->scoreSnapshot(),
+                    'previous_at' => $previousAt,
+                    'edited_at' => $instant,
+                ]);
+            }
         });
 
         return response()->noContent();
     }
 
+    private function syncTags(Cup $cup, ?string $tags): bool
+    {
+        $names = array_unique(array_filter(array_map('trim', explode(',', $tags ?? '')), 'strlen'));
+        $links = [];
+        foreach ($names as $name) {
+            $tag = Tag::firstOrCreate(['name' => $name, 'main_company_id' => $cup->main_company_id]);
+            $links[$tag->id] = ['main_company_id' => $cup->main_company_id];
+        }
+        $currentIds = $cup->tags()->orderBy('tags.id')->pluck('tags.id')->map(fn ($id) => (int) $id)->all();
+        $newIds = array_keys($links);
+        sort($newIds);
+        if ($currentIds === $newIds) {
+            return false;
+        }
+        $cup->tags()->sync($links);
+        return true;
+    }
+
     public function closeSession($id)
     {
-        $session = CuppingSession::findOrFail($id);
-        
-        if ($session->main_company_id !== auth()->user()->main_company_id) {
-            return response()->json(['message' => __('Não autorizado.')], 403);
-        }
-
-        $session->update([
-            'status' => 'finalizado',
-            'finished_at' => now()
-        ]);
+        DB::transaction(function () use ($id) {
+            $session = CuppingSession::lockForUpdate()->findOrFail($id);
+            abort_unless($session->main_company_id === auth()->user()->main_company_id, 403, __('Não autorizado.'));
+            if ($session->status !== 'finalizado') {
+                $session->update(['status' => 'finalizado', 'finished_at' => now()]);
+            }
+        });
 
         return response()->json(['message' => 'Mesa finalizada com sucesso!']);
     }

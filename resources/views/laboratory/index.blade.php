@@ -187,7 +187,7 @@
             <table class="table align-middle table-no-hover" id="mesasTable" data-list-table data-list-report="print-report">
                 <thead class="table-light">
                     <tr class="small text-uppercase text-muted">
-                        <th style="width: 50px;"></th><th>ID</th><th>{{ __('Título da Mesa') }}</th><th class="text-center">{{ __('Xícaras') }}</th><th class="text-center">{{ __('Participantes') }}</th><th>{{ __('Data Início') }}</th><th>{{ __('Status') }}</th><th class="text-center no-print" data-list-skip>{{ __('Ações') }}</th>
+                        <th style="width: 50px;"></th><th>ID</th><th>{{ __('Título da Mesa') }}</th><th class="text-center">{{ __('Lotes') }}</th><th class="text-center">{{ __('Participantes') }}</th><th>{{ __('Data Início') }}</th><th>{{ __('Status') }}</th><th class="text-center no-print" data-list-skip>{{ __('Ações') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -228,7 +228,7 @@
                         </td>
                     </tr>
                     
-                    {{-- DETALHES DAS XÍCARAS (DINÂMICO CONFORME O PERFIL) --}}
+                    {{-- DETALHES DOS LOTES (DINÂMICO CONFORME O PERFIL) --}}
                     <tr id="mesa-{{ $session->id }}" class="collapse bg-light" data-list-detail="{{ $session->id }}">
                         <td colspan="8" class="p-2 p-md-3">
                             <div class="table-responsive-custom op-block border-0 shadow-sm p-0 bg-white">
@@ -240,7 +240,7 @@
                                             @foreach($activeAttributes as $attr)
                                                 <th>{{ $attr['short'] }}</th>
                                             @endforeach
-                                            <th class="col-web-sca">{{ $session->profile->isQuick() ? __('Resultado rápido') : __('SCA (MÉDIA)') }}</th>
+                                            <th class="col-web-sca">{{ $session->profile->isQuick() ? __('Resultado rápido') : ($session->profile->isSensory() ? __('Média das notas gerais') : __('SCA (MÉDIA)')) }}</th>
                                             <th class="col-web-btn">Info</th>
                                         </tr>
                                     </thead>
@@ -251,6 +251,11 @@
                                             <td class="col-web-info">
                                                 <div class="fw-bold" style="color: var(--q-coffee-ink, var(--coffee-brown));">#{{ $item->position }} - {{ $item->nickname }}</div>
                                                 <div class="small text-muted">{{ $item->is_avulso ? __('Avulsa') : optional($item->sample)->name }}</div>
+                                                @if($item->evaluations->contains(fn ($evaluation) => $evaluation->revisions_exists))
+                                                    <button type="button" class="btn btn-link btn-sm p-0" onclick="openCupInfo({{ $item->id }}, true)">
+                                                        {{ __('Avaliação editada · Ver histórico') }}
+                                                    </button>
+                                                @endif
                                             </td>
                                             
                                             {{-- VALORES DINÂMICOS --}}
@@ -332,7 +337,7 @@
 
     let cupCount = 0;
     let currentEditingIndex = null;
-    let searchTimeout;
+    const sampleSearches = new WeakMap();
     let currentSessionId = null;
 
     function addNewCup() {
@@ -342,15 +347,15 @@
         if(emptyState) emptyState.style.display = 'none';
 
         const html = `
-            <div class="cup-card shadow-sm" id="cup-row-${index}">
+            <div class="cup-card avulso-active shadow-sm" id="cup-row-${index}">
                 <div class="cup-header border-bottom">
                     <div class="cup-number">${cupCount}</div>
                     <div class="nickname-container">
-                        <label class="nickname-label">{{ __('Apelido da Xícara *') }}</label>
-                        <input type="text" name="items[${index}][nickname]" class="nickname-input js-nickname" placeholder="{{ __('Ex: Lote A...') }}" autocomplete="off">
+                        <label class="nickname-label">{{ __('Apelido do Lote') }}</label>
+                        <input type="text" name="items[${index}][nickname]" class="nickname-input" placeholder="{{ __('Ex: Lote A...') }}" maxlength="255" autocomplete="off">
                     </div>
                     <div class="d-flex align-items-center gap-2">
-                        <span class="is-avulso-badge">{{ __('AVULSA') }}</span>
+                        <span class="is-avulso-badge">{{ __('Manual') }}</span>
                         <button type="button" class="btn btn-sm btn-outline-primary border-0 rounded-circle" onclick="openTechInfo(${index})">
                             <i class="bi bi-info-circle-fill fs-5"></i>
                         </button>
@@ -361,7 +366,9 @@
                         <div class="col-12 mb-2 position-relative">
                             <div class="input-group input-group-sm border rounded-pill overflow-hidden bg-light">
                                 <span class="input-group-text border-0 bg-transparent ps-3"><i class="bi bi-search"></i></span>
-                                <input type="text" class="form-control border-0 bg-transparent js-sample-search" placeholder="{{ __('Associar Amostra...') }}" onkeyup="searchSample(this, ${index})">
+                                <input type="text" name="items[${index}][sample_name]" class="form-control border-0 bg-transparent js-sample-search"
+                                       placeholder="{{ __('Associar amostra (opcional)') }}" aria-label="{{ __('Associar amostra (opcional)') }}" maxlength="255"
+                                       oninput="searchSample(this, ${index})">
                             </div>
                             <input type="hidden" name="items[${index}][sample_id]" class="js-sample-id">
                             <div class="sample-result-list shadow-lg" id="results-${index}"></div>
@@ -374,7 +381,6 @@
                         </div>
                     </div>
                 </div>
-                <input type="hidden" name="items[${index}][is_avulso]" class="js-is-avulso" value="0">
                 <input type="hidden" name="items[${index}][variety]" class="js-variety">
                 <input type="hidden" name="items[${index}][drying_process]" class="js-drying_process">
                 <input type="hidden" name="items[${index}][fermentation]" class="js-fermentation">
@@ -389,7 +395,7 @@
             </div>`;
         document.getElementById('cups-wrapper').insertAdjacentHTML('beforeend', html);
         updateCounter();
-        toggleSubmitButton();
+        validateForm();
     }
 
     function removeLastCup() {
@@ -400,36 +406,70 @@
         validateForm();
     }
 
-    function updateCounter() { document.getElementById('cup-counter').innerText = `${cupCount} Xícaras`; }
+    function updateCounter() { document.getElementById('cup-counter').innerText = @json(__(':count lotes')).replace(':count', cupCount); }
 
     function searchSample(input, index) {
-        const query = input.value;
+        const row = input.closest('.cup-card');
+        const query = input.value.trim();
+        const sampleId = row.querySelector('.js-sample-id');
         const resultsBox = document.getElementById(`results-${index}`);
-        if(query.length < 2) { resultsBox.style.display = 'none'; return; }
-        clearTimeout(searchTimeout);
-        searchTimeout = setTimeout(() => {
-            fetch(`/registries/samples/search?search=${encodeURIComponent(query)}`)
-                .then(r => r.json())
-                .then(data => {
-                    let html = '';
-                    data.forEach(s => {
-                        html += `<div class="sample-item" onclick='selectSample(${index}, ${JSON.stringify(s).replace(/'/g, "&#39;")})'><b>${s.name}</b> <small class="text-muted">| ${s.variety || 'N/A'}</small></div>`;
-                    });
-                    resultsBox.innerHTML = html || '<div class="p-2 small">Nenhuma amostra</div>';
-                    resultsBox.style.display = 'block';
-                });
+        clearTimeout(sampleSearches.get(input));
+        sampleSearches.delete(input);
+        resultsBox.style.display = 'none';
+        if (sampleId.value) {
+            sampleId.value = '';
+            row.classList.add('avulso-active');
+            fillSampleFields(row, {});
+        }
+        if (query.length < 2) return;
+
+        const timer = setTimeout(async () => {
+            const current = () => row.isConnected && sampleSearches.get(input) === timer;
+            try {
+                const response = await fetch(`{{ route('api.samples.search', [], false) }}?search=${encodeURIComponent(query)}`);
+                if (!response.ok) throw new Error();
+                const samples = await response.json();
+                if (!current()) return;
+                const exact = samples.filter(sample => sample.name.toLowerCase() === query.toLowerCase());
+                const editingDetails = currentEditingIndex === index && document.getElementById('modalCupTechInfo').classList.contains('show');
+                if (exact.length === 1 && !editingDetails) {
+                    selectSample(index, exact[0]);
+                    return;
+                }
+                resultsBox.replaceChildren();
+                for (const sample of samples) {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.className = 'sample-item w-100 text-start border-0 bg-transparent';
+                    option.textContent = sample.variety ? `${sample.name} · ${sample.variety}` : sample.name;
+                    option.addEventListener('click', () => selectSample(index, sample));
+                    resultsBox.append(option);
+                }
+                if (!samples.length) resultsBox.textContent = @json(__('Nenhuma amostra encontrada.'));
+                resultsBox.style.display = 'block';
+            } catch {
+                if (current()) resultsBox.style.display = 'none';
+            }
         }, 300);
+        sampleSearches.set(input, timer);
     }
 
     function selectSample(index, sample) {
         const row = document.getElementById(`cup-row-${index}`);
         if (!row) return;
+        const search = row.querySelector('.js-sample-search');
+        clearTimeout(sampleSearches.get(search));
+        sampleSearches.delete(search);
         row.querySelector('.js-sample-id').value = sample.id;
-        row.querySelector('.js-sample-search').value = sample.name;
-        const mapping = { 'variety': sample.variety, 'drying_process': sample.drying_process, 'fermentation': sample.fermentation, 'humidity': sample.humidity, 'screen': sample.screen, 'lot_id': sample.supplier_batch, 'altitude': sample.altitude, 'crop': sample.crop, 'origin': sample.origin_name };
-        Object.keys(mapping).forEach(key => { const el = row.querySelector(`.js-${key}`); if(el) el.value = mapping[key] || ''; });
+        search.value = sample.name;
+        row.classList.remove('avulso-active');
+        fillSampleFields(row, sample);
         document.getElementById(`results-${index}`).style.display = 'none';
-        validateForm();
+    }
+
+    function fillSampleFields(row, sample) {
+        const mapping = { 'variety': sample.variety, 'drying_process': sample.drying_process, 'fermentation': sample.fermentation, 'humidity': sample.humidity, 'screen': sample.screen, 'lot_id': sample.supplier_batch, 'altitude': sample.altitude, 'crop': sample.crop, 'origin': sample.origin_name };
+        Object.entries(mapping).forEach(([key, value]) => { row.querySelector(`.js-${key}`).value = value ?? ''; });
     }
 
     function openSessionInfo(sessionId) {
@@ -507,12 +547,19 @@
         link.click();
     }
 
-    function openCupInfo(cupItemId) {
+    function openCupInfo(cupItemId, showHistory = false) {
         const modalContent = document.getElementById('general-modal-content');
         modalContent.innerHTML = '<div class="modal-content p-5 text-center"><div class="spinner-border text-primary mx-auto"></div></div>';
         new bootstrap.Modal(document.getElementById('modalGeneralInfo')).show();
         fetch("{{ url('laboratory/cupping-info') }}/" + cupItemId)
-            .then(r => r.text()).then(html => { modalContent.innerHTML = html; });
+            .then(r => r.text()).then(html => {
+                modalContent.innerHTML = html;
+                if (showHistory) {
+                    const histories = modalContent.querySelectorAll('[data-evaluation-history]');
+                    histories.forEach(history => { history.open = true; });
+                    histories[0]?.scrollIntoView({ block: 'nearest' });
+                }
+            });
     }
 
     function openTechInfo(index) {
@@ -524,11 +571,11 @@
             modalContent.innerHTML = html;
             const mainRow = document.getElementById(`cup-row-${index}`);
             document.querySelectorAll('.tech-field').forEach(f => { const hf = mainRow.querySelector(`.js-${f.dataset.field}`); if(hf) f.value = hf.value; });
-            const toggle = document.getElementById('modal-avulso-toggle');
-            const isAvulso = mainRow.querySelector('.js-is-avulso').value === "1";
+            const toggle = document.getElementById('modal-sync-toggle');
             const hasSample = mainRow.querySelector('.js-sample-id').value !== "";
-            toggle.checked = isAvulso;
-            if(hasSample) { toggle.disabled = true; toggleModalFields(false); } else { toggle.disabled = false; toggleModalFields(isAvulso); }
+            toggle.checked = hasSample;
+            toggle.disabled = !hasSample;
+            toggleModalFields(!toggle.checked);
         });
     }
 
@@ -543,11 +590,14 @@
 
     function saveTechInfo(index) {
         const mainRow = document.getElementById(`cup-row-${index}`);
-        const isAvulso = document.getElementById('modal-avulso-toggle').checked;
+        const isAvulso = !document.getElementById('modal-sync-toggle').checked;
         document.querySelectorAll('.tech-field').forEach(f => { const hf = mainRow.querySelector(`.js-${f.dataset.field}`); if(hf) hf.value = f.value; });
-        mainRow.querySelector('.js-is-avulso').value = isAvulso ? "1" : "0";
+        const sampleId = mainRow.querySelector('.js-sample-id');
         mainRow.classList.toggle('avulso-active', isAvulso);
-        if(isAvulso) { mainRow.querySelector('.js-sample-search').value = "AMOSTRA AVULSA"; mainRow.querySelector('.js-sample-id').value = ""; }
+        if (isAvulso && sampleId.value) {
+            sampleId.value = '';
+            mainRow.querySelector('.js-sample-search').value = '';
+        }
         bootstrap.Modal.getInstance(document.getElementById('modalCupTechInfo')).hide();
         validateForm();
     }
@@ -556,16 +606,7 @@
         const title = document.getElementById('mesa-title').value.trim();
         const btnSubmit = document.getElementById('btnSubmitMesa');
         const errorMsg = document.getElementById('footer-error-msg');
-        let allValid = (title !== "" && cupCount > 0);
-        for (let i = 0; i < cupCount; i++) {
-            const row = document.getElementById(`cup-row-${i}`);
-            if (!row) continue;
-            const nick = row.querySelector('.js-nickname').value.trim();
-            const sid = row.querySelector('.js-sample-id').value;
-            const sName = row.querySelector('.js-sample-search').value.trim();
-            const avulso = row.querySelector('.js-is-avulso').value === "1";
-            if (nick === "" || (!sid && !avulso && sName === "")) { allValid = false; break; }
-        }
+        const allValid = title !== "" && cupCount > 0;
         if(allValid) { btnSubmit.disabled = false; btnSubmit.classList.replace('btn-secondary', 'btn-success'); if(errorMsg) errorMsg.style.display = 'none'; } 
         else { btnSubmit.disabled = true; btnSubmit.classList.replace('btn-success', 'btn-secondary'); if(cupCount > 0 && errorMsg) errorMsg.style.display = 'block'; }
     }

@@ -1,17 +1,17 @@
 <div class="modal-content border-0 shadow-lg" style="border-radius: 20px; background-color: var(--q-surface, #fdfaf5);"> {{-- Cor levemente creme --}}
     <div class="modal-header border-0 bg-light py-3" style="border-bottom: 1px solid var(--q-border, #e3d5ca) !important;">
         <h5 class="fw-bold mb-0" style="color: var(--q-coffee-ink, var(--coffee-brown));">
-            <i class="bi bi-gear-wide-connected me-2"></i>{{ __('Setup Técnico: Xícara') }} {{ $index + 1 }}
+            <i class="bi bi-gear-wide-connected me-2"></i>{{ __('Setup Técnico: Lote') }} {{ $index + 1 }}
         </h5>
         <div class="ms-auto d-flex align-items-center gap-3 me-3">
             <div class="text-end">
                 <span class="d-block small fw-bold text-muted" style="font-size: 0.6rem; line-height: 1;">{{ __('ENTRADA') }}</span>
-                <span id="status-label" class="small fw-bold text-primary">{{ __('SINC. SISTEMA') }}</span>
+                <label for="modal-sync-toggle" class="small fw-bold text-primary">{{ __('SINC. SISTEMA') }}</label>
             </div>
             <div class="form-check form-switch mb-0">
-                <input class="form-check-input" type="checkbox" id="modal-avulso-toggle" 
+                <input class="form-check-input" type="checkbox" role="switch" id="modal-sync-toggle"
                        style="width: 45px; height: 22px; cursor: pointer;"
-                       onchange="toggleModalFields(this.checked)">
+                       onchange="toggleModalFields(!this.checked)">
             </div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -109,7 +109,7 @@
 
     <div class="modal-footer border-0 p-4 pt-0">
         <button type="button" class="btn btn-dark w-100 rounded-pill fw-bold py-3 shadow" onclick="saveTechInfo({{ $index }})">
-            {{ __('SALVAR CONFIGURAÇÃO DA XÍCARA') }}
+            {{ __('SALVAR CONFIGURAÇÃO DO LOTE') }}
         </button>
     </div>
 </div>

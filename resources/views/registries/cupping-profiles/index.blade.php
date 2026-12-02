@@ -79,8 +79,6 @@
                             </form>
                             @endunless
 
-                            {{-- Incluindo o Modal de Visualização (específico para cada linha) --}}
-                            @include('registries.cupping-profiles.partials.modal_view', ['profile' => $profile])
                         </td>
                     </tr>
                     @empty
@@ -102,5 +100,8 @@
 
 {{-- Incluindo o Modal de Criação (fora do loop) --}}
 @include('registries.cupping-profiles.partials.modal_create')
+@foreach($profiles as $profile)
+    @include('registries.cupping-profiles.partials.modal_view', ['profile' => $profile])
+@endforeach
 
 @endsection

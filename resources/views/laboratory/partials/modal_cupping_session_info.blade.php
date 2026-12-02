@@ -21,7 +21,7 @@
                 <span class="fw-bold text-dark">{{ $session->profile->name }}</span>
             </div>
             <div class="col-md-3">
-                <small class="text-muted d-block text-uppercase">{{ __('Total Xícaras') }}</small>
+                <small class="text-muted d-block text-uppercase">{{ __('Total de Lotes') }}</small>
                 <span class="fw-bold h4">{{ $session->items->count() }}</span>
             </div>
         </div>

@@ -1,7 +1,7 @@
 @php
     $labels = [
         'title' => __('Nome da Mesa'),
-        'cup_nickname' => __('Apelido da Xícara'),
+        'cup_nickname' => __('Apelido do Lote'),
         'cupping_profile_id' => __('Perfil de Prova (Protocolo)'),
         'start_date' => __('Data inicial'),
         'end_date' => __('Data final'),

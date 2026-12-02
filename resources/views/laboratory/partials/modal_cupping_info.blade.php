@@ -1,7 +1,7 @@
 <div class="modal-content border-0 shadow-lg">
     <div class="modal-header bg-dark text-white py-3">
         <div class="d-flex flex-column">
-            <h4 class="modal-title fw-bold">{{ __('Xícara #') }}{{ $item->position }} — {{ $item->nickname }}</h4>
+            <h4 class="modal-title fw-bold">{{ __('Lote #') }}{{ $item->position }} — {{ $item->nickname }}</h4>
             <span class="opacity-75 fs-6">
                 <i class="bi bi-info-circle me-1"></i>
                 {{ __('Protocolo:') }} {{ $item->session->profile->name }} |
@@ -12,7 +12,11 @@
     </div>
 
     <div class="modal-body p-4">
-        @php $quick = $item->session->profile->isQuick(); @endphp
+        @php
+            $quick = $item->session->profile->isQuick();
+            $sensory = $item->session->profile->isSensory();
+            $catalog = $sensory ? \App\Support\SensoryDescriptors::catalog() : [];
+        @endphp
         @if(auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full'))
             @include('laboratory.partials.cupping_pdf_export', [
                 'session' => $item->session,
@@ -48,6 +52,13 @@
             $finalScaAvg = $item->evaluations->avg('report_score');
         @endphp
 
+        @if($sensory)
+            @include('laboratory.partials.sensory-wheel', [
+                'catalog' => $catalog,
+                'reviews' => $item->evaluations->reject->is_invalid->pluck('sensory_descriptors')->all(),
+            ])
+        @endif
+
         <div class="row g-3 mb-5">
             <div class="col-md-12">
                 <h6 class="fw-bold text-muted small text-uppercase mb-3" style="letter-spacing: 1px;">{{ __('Média de Desempenho (Atributos Ativos)') }}</h6>
@@ -65,7 +76,7 @@
                     {{-- CARD DE PONTUAÇÃO FINAL --}}
                     <div class="col">
                         <div class="card border-0 shadow-sm text-center p-2 h-100 text-white" style="background: var(--coffee-brown);">
-                            <small class="text-uppercase fw-bold" style="font-size: 0.6rem; color: var(--coffee-gold);">{{ $quick ? __('Média das notas gerais') : __('Pontuação SCA') }}</small>
+                            <small class="text-uppercase fw-bold" style="font-size: 0.6rem; color: var(--coffee-gold);">{{ $quick || $sensory ? __('Média das notas gerais') : __('Pontuação SCA') }}</small>
                             <span class="h4 fw-bold mb-0">{{ $finalScaAvg !== null ? \App\Support\LocalizedNumber::format($finalScaAvg, 2) : '—' }}</span>
                         </div>
                     </div>
@@ -154,11 +165,36 @@
                                 </div>
                                 @if(!$quick)
                                     <span class="badge rounded-pill px-4 py-2 fs-6" style="background: var(--coffee-brown); color: var(--coffee-gold);">
-                                        {{ number_format($eval->final_score, 2) }} SCA
+                                        {{ number_format($eval->final_score, 2) }}{{ $sensory ? '' : ' SCA' }}
                                     </span>
                                 @endif
                             </div>
                             <div class="card-body bg-white pt-0">
+                                @if($item->session->status === 'finalizado')
+                                    @include('laboratory.partials.evaluation_revisions', ['revisions' => $eval->revisions])
+                                    @if($eval->user_id === auth()->id() && !$eval->is_invalid && auth()->user()->can('use-q-taster'))
+                                        <a class="btn btn-outline-primary btn-sm mb-3"
+                                           href="{{ route('laboratory.q-taster.index', ['session' => $item->cupping_session_id, 'lot' => $item->id]) }}">
+                                            <i class="bi bi-pencil me-1" aria-hidden="true"></i>{{ __('Editar minha avaliação') }}
+                                        </a>
+                                    @endif
+                                @endif
+                                @if($sensory && $eval->sensory_descriptors)
+                                    <details class="mt-3">
+                                        <summary class="fw-semibold text-primary mb-2">{{ __('Roda do provador') }}</summary>
+                                        @include('laboratory.partials.sensory-wheel', [
+                                            'catalog' => $catalog,
+                                            'reviews' => [$eval->sensory_descriptors],
+                                        ])
+                                        <dl class="small">
+                                            @foreach($eval->sensory_descriptors as $field => $notes)
+                                                @php $options = array_merge(...array_values(\App\Support\SensoryDescriptors::groupsFor($catalog, $field))); @endphp
+                                                <dt>{{ $catalog['attributes'][$field]['label'] }}</dt>
+                                                <dd>{{ implode(', ', array_intersect_key($options, array_flip($notes))) }}</dd>
+                                            @endforeach
+                                        </dl>
+                                    </details>
+                                @endif
                                 <div class="row align-items-start">
                                     <div class="col-md-6">
                                         @if($quick)

@@ -145,6 +145,63 @@ body { background-color: var(--q-page-bg, var(--coffee-cream)); color: var(--q-c
 
 /* Ajustes responsivos compartilhados */
 .table-responsive { overflow-x: auto !important; -webkit-overflow-scrolling: touch; border-radius: 12px; }
+
+.sensory-wheel-layout {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1.25rem;
+}
+.sensory-wheel-graphic {
+    width: min(100%, 25rem);
+    aspect-ratio: 1;
+    position: relative;
+    border-radius: 50%;
+    background: var(--sensory-outer);
+    flex-shrink: 0;
+    container-type: inline-size;
+}
+.sensory-wheel-inner, .sensory-wheel-center {
+    position: absolute;
+    border-radius: 50%;
+    background-color: var(--q-surface, #fff);
+}
+.sensory-wheel-inner {
+    inset: 15%;
+    border: .3rem solid var(--q-surface, #fff);
+    background-image: var(--sensory-inner);
+}
+.sensory-wheel-center {
+    inset: 33%;
+    display: grid;
+    place-items: center;
+    font-size: 1.2rem;
+}
+.sensory-wheel-label {
+    position: absolute;
+    left: var(--label-x);
+    top: var(--label-y);
+    width: 16%;
+    transform: translate(-50%, -50%) rotate(var(--label-rotation));
+    color: var(--q-ink, var(--bs-body-color));
+    font-size: clamp(6px, calc(3cqw * var(--label-scale)), 12px);
+    font-weight: 600;
+    line-height: 1.06;
+    text-align: center;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.sensory-wheel-label-active {
+    color: #fff;
+    text-shadow: 0 1px 2px #1a0e0b, 0 0 2px #1a0e0b;
+}
+.sensory-wheel-swatch {
+    display: inline-block;
+    width: .625rem;
+    height: .625rem;
+    margin-inline-end: .25rem;
+    border-radius: 50%;
+}
 .table-responsive table { width: 100%; }
 .modal-dialog-scrollable .modal-content > form {
     display: flex;

@@ -13,6 +13,9 @@ class CuppingProfile extends Model
 
     public const QUICK = 'quick';
     public const SCA = 'sca';
+    public const SENSORY = 'sensory';
+    public const MIN_SCA_SCORE = 60;
+    public const CUP_COUNT_FIELDS = ['uniformity', 'clean_cup', 'sweetness'];
 
     // Relaciona as opções do perfil aos campos de pontuação da avaliação.
     public const SCORE_FIELDS = [
@@ -41,10 +44,17 @@ class CuppingProfile extends Model
 
     public static function provisionDefaults(int $companyId): void
     {
-        foreach ([self::SCA => 'Protocolo SCA Completo', self::QUICK => 'Avaliação Rápida'] as $preset => $name) {
+        foreach ([
+            self::SCA => 'Protocolo SCA Completo',
+            self::QUICK => 'Avaliação Rápida',
+            self::SENSORY => 'Avaliação Sensorial',
+        ] as $preset => $name) {
+            $attributes = $preset !== self::QUICK;
             static::withoutGlobalScopes()->firstOrCreate(
                 ['main_company_id' => $companyId, 'preset' => $preset],
-                ['name' => $name] + array_fill_keys(array_merge(array_keys(self::SCORE_FIELDS), self::TECHNICAL_FLAGS), $preset === self::SCA)
+                ['name' => $name, 'eval_defects' => $attributes, 'show_defect_details' => $attributes]
+                    + array_fill_keys(array_keys(self::SCORE_FIELDS), $attributes)
+                    + array_fill_keys(self::TECHNICAL_FLAGS, $preset === self::SCA)
             );
         }
     }
@@ -63,6 +73,11 @@ class CuppingProfile extends Model
         }
 
         return true;
+    }
+
+    public function isSensory(): bool
+    {
+        return $this->preset === self::SENSORY;
     }
 
     protected $fillable = [

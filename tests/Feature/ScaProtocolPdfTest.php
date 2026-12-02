@@ -28,9 +28,13 @@ class ScaProtocolPdfTest extends TestCase
             ]);
         }
 
-        $this->actingAs($taster)->get(route('laboratory.session-info', $session))
+        $export = $this->actingAs($taster)->get(route('laboratory.session-info', $session))
             ->assertOk()->assertSee('Gerar ficha SCA')
-            ->assertSee('O PDF inclui apenas as xícaras avaliadas no Protocolo SCA Completo pelo provador selecionado.');
+            ->assertSee('O PDF inclui apenas os lotes avaliados no protocolo pelo provador selecionado.');
+        $this->assertMatchesRegularExpression('/<option\s+selected\s+value="user_' . $taster->id . '">/', $export->getContent());
+        $this->assertMatchesRegularExpression('/<option value="sca"\s+selected\s*>/', $export->getContent());
+        $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'protocol' => 'unknown']))
+            ->assertStatus(400);
 
         $this->partialMock(ScaProtocolPdf::class, function (MockInterface $mock) use ($evaluatedItems) {
             $mock->shouldReceive('render')->once()->withArgs(fn ($exportedSession, $name, $evaluations) =>
@@ -59,7 +63,7 @@ class ScaProtocolPdfTest extends TestCase
 
         $this->actingAs($taster)->get(route('laboratory.session-info', $session))
             ->assertOk()->assertDontSee('Gerar PDF resumido')->assertDontSee('Gerar ficha SCA')
-            ->assertSee('Nenhuma xícara avaliada no Protocolo SCA Completo nesta mesa.');
+            ->assertSee('Nenhum lote avaliado no Protocolo SCA Completo nesta mesa.');
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'format' => 'summary']))
             ->assertNotFound();
         $this->get(route('laboratory.cupping-pdf', [
@@ -101,7 +105,7 @@ class ScaProtocolPdfTest extends TestCase
 
         $response = $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'user_' . $taster->id, 'cupping_item_id' => $item->id]))
             ->assertOk()->assertHeader('Content-Type', 'application/pdf')
-            ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '_Xicara_2.pdf"');
+            ->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '_Lote_2.pdf"');
         $this->assertSame(1, preg_match_all('~/Type /Page\b~', $response->getContent()));
         $this->assertSame(1, preg_match_all('~/Subtype /Image\b~', $response->getContent()));
         $this->assertStringNotContainsString('/SMask', $response->getContent());
@@ -129,7 +133,7 @@ class ScaProtocolPdfTest extends TestCase
             ->assertSee('value="visitor_' . $visitor->id . '"', false)
             ->assertDontSee('value="visitor_' . $withoutEvaluation->id . '"', false);
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'visitor_' . $visitor->id, 'cupping_item_id' => $item->id]))
-            ->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '_Xicara_1.pdf"');
+            ->assertOk()->assertHeader('Content-Disposition', 'inline; filename="Ficha_SCA_Mesa_' . $session->id . '_Lote_1.pdf"');
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'visitor_' . $withoutEvaluation->id]))->assertNotFound();
         $this->get(route('laboratory.cupping-pdf', [$session, 'target' => 'invalid_' . $visitor->id]))->assertStatus(400);
         $taster->profile->update(['permissions' => []]);

@@ -61,7 +61,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
 
-            <form id="formCreateCupping" action="{{ route('laboratory.store') }}" method="POST">
+            <form id="formCreateCupping" action="{{ route('laboratory.store') }}" method="POST" oninput="validateForm()">
                 @csrf
                 <div class="modal-body">
                     <div class="sticky-controls">
@@ -99,12 +99,12 @@
                                 </div>
                             </div>
 
-                            {{-- Contador de Xícaras --}}
+                            {{-- Contador de Lotes --}}
                             <div class="col-md-4">
-                                <label class="form-label fw-bold text-muted small text-uppercase text-center d-block">{{ __('Quantidade de Xícaras') }}</label>
+                                <label class="form-label fw-bold text-muted small text-uppercase text-center d-block">{{ __('Quantidade de Lotes') }}</label>
                                 <div class="d-flex align-items-center gap-2">
                                     <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-bold" onclick="removeLastCup()">-</button>
-                                    <div class="flex-grow-1 text-center bg-white border rounded-pill py-2 fw-bold shadow-sm" id="cup-counter" style="min-width: 80px;">{{ __('0 Xícaras') }}</div>
+                                    <div class="flex-grow-1 text-center bg-white border rounded-pill py-2 fw-bold shadow-sm" id="cup-counter" style="min-width: 80px;">{{ __('0 lotes') }}</div>
                                     <button type="button" class="btn btn-outline-success rounded-pill px-3 fw-bold" onclick="addNewCup()">+</button>
                                 </div>
                             </div>
@@ -114,7 +114,7 @@
                     <div id="cups-wrapper"></div>
                     <div id="empty-state" class="text-center py-5">
                         <i class="bi bi-box-seam text-muted opacity-25" style="font-size: 4rem;"></i>
-                        <p class="text-muted">{{ __('Adicione xícaras para começar a configurar a mesa.') }}</p>
+                        <p class="text-muted">{{ __('Adicione lotes para começar a configurar a mesa.') }}</p>
                     </div>
                 </div>
 

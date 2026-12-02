@@ -13,9 +13,14 @@ class CuppingEvaluationData
     public static function sca(array $input, ?CuppingProfile $profile = null): array
     {
         $rules = [];
+        $defaultsToSca = !$profile || $profile->supportsScaForm();
         foreach (CuppingProfile::SCORE_FIELDS as $flag => $field) {
             if (!$profile || $profile->$flag) {
-                $rules[$field] = in_array($field, ['uniformity', 'clean_cup', 'sweetness'], true)
+                $countsCups = in_array($field, CuppingProfile::CUP_COUNT_FIELDS, true);
+                if (!array_key_exists($field, $input) && ($defaultsToSca || ($countsCups && $profile?->isSensory()))) {
+                    $input[$field] = $countsCups ? 10 : 6;
+                }
+                $rules[$field] = $countsCups
                     ? ['required', 'integer', Rule::in([0, 2, 4, 6, 8, 10])]
                     : ['required', 'numeric', 'between:6,10'];
             }

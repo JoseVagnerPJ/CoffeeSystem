@@ -73,7 +73,7 @@ class SampleController extends Controller
     {
         $q = $request->get('search') ?? $request->get('q');
         
-        if (!is_string($q) || strlen($q) < 2) return response()->json([]);
+        if (!is_string($q) || mb_strlen($q = trim($q)) < 2) return response()->json([]);
 
         $samples = Sample::with('origin') 
             ->where('main_company_id', $request->user()->main_company_id)
@@ -82,7 +82,8 @@ class SampleController extends Controller
                       ->orWhere('variety', 'LIKE', "%{$q}%")
                       ->orWhere('supplier_batch', 'LIKE', "%{$q}%");
             })
-            ->limit(10)
+            ->orderByRaw('CASE WHEN name = ? OR LOWER(name) = ? THEN 0 ELSE 1 END', [$q, mb_strtolower($q)])
+            ->orderBy('name')->orderBy('id')->limit(10)
             ->get();
 
         return response()->json($this->formatSamplesForApi($samples));
