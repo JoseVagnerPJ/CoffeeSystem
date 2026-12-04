@@ -2,17 +2,19 @@
     use App\Support\SensoryDescriptors;
     $families = $catalog['families'];
     $counts = SensoryDescriptors::counts($reviews);
-    [$inner, $outer, $labels] = SensoryDescriptors::wheelLayout($families, $counts);
+    [$inner, $middle, $outer, $labels] = SensoryDescriptors::wheelLayout($families, $counts);
 @endphp
 <figure class="sensory-wheel-panel attribute-panel border rounded-3 p-3 mb-4">
     <figcaption class="h6 fw-bold mb-3">{{ __('Roda de sabores') }}</figcaption>
     <div class="sensory-wheel-layout">
-        <div class="sensory-wheel-graphic" aria-hidden="true" style="--sensory-inner: {{ $inner }}; --sensory-outer: {{ $outer }};">
+        <div class="sensory-wheel-graphic" aria-hidden="true"
+            style="--sensory-inner: {{ $inner }}; --sensory-middle: {{ $middle }}; --sensory-outer: {{ $outer }};">
+            <div class="sensory-wheel-middle"></div>
             <div class="sensory-wheel-inner"></div>
             <div class="sensory-wheel-center"><i class="bi bi-cup-hot"></i></div>
             @foreach($labels as $label)
                 <span @class(['sensory-wheel-label', 'sensory-wheel-label-active' => $label['active']])
-                    style="--label-x: {{ $label['x'] }}%; --label-y: {{ $label['y'] }}%; --label-rotation: {{ $label['rotation'] }}deg; --label-scale: {{ $label['scale'] }};">{{ $label['text'] }}</span>
+                    style="--label-x: {{ $label['x'] }}%; --label-y: {{ $label['y'] }}%; --label-rotation: {{ $label['rotation'] }}deg; --label-width: {{ $label['width'] }}%; --label-font: {{ $label['font'] }}cqw;">{{ $label['text'] }}</span>
             @endforeach
         </div>
         <div>

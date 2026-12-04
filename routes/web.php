@@ -16,7 +16,6 @@ use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\RoastController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\FarmUnitController;
 use App\Http\Middleware\ActivateWorkModule;
 use App\Http\Middleware\RequireCompanyModule;
 use App\Http\Middleware\RoastAccess;
@@ -59,8 +58,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
     Route::get('/', [DashboardController::class, 'index'])->name('inicio');
     Route::post('/modules/{module}', [DashboardController::class, 'selectModule'])->name('modules.select');
     Route::get('/modules/{module}', [DashboardController::class, 'module'])->name('modules.show');
-    Route::get('/modules/farms/{farmId}', [FarmUnitController::class, 'showModuleFarm'])
-        ->whereNumber('farmId')->middleware(RequireCompanyModule::class . ':' . WorkModule::FARMS)->name('modules.farms.show');
     Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
     Route::get('/dashboard/movimentacao-data', [DashboardController::class, 'getMovimentacaoData'])->name('dashboard.movimentacao_data');
     Route::get('/dashboard/laboratorio-data', [DashboardController::class, 'getLaboratorioData'])->name('dashboard.laboratorio_data');
@@ -137,16 +134,6 @@ Route::middleware(['auth', 'company.active'])->group(function () {
 
     Route::prefix('registries')->name('registries.')->group(function () {
         Route::get('/', [DashboardController::class, 'cadastros'])->name('index');
-        Route::prefix('farms')->name('farm-units.')->middleware(RequireCompanyModule::class . ':' . WorkModule::FARMS)->group(function () {
-            Route::get('/', [FarmUnitController::class, 'index'])->name('index');
-            Route::post('/', [FarmUnitController::class, 'store'])->name('store');
-            Route::post('/plots', [FarmUnitController::class, 'storePlot'])->name('plots.store');
-            Route::patch('/{farmId}', [FarmUnitController::class, 'store'])->whereNumber('farmId')->name('update');
-            Route::delete('/{farmId}', [FarmUnitController::class, 'destroy'])->whereNumber('farmId')->name('destroy');
-            Route::patch('/plots/{plotId}', [FarmUnitController::class, 'storePlot'])->whereNumber('plotId')->name('plots.update');
-            Route::delete('/plots/{plotId}', [FarmUnitController::class, 'destroyPlot'])->whereNumber('plotId')->name('plots.destroy');
-        });
-
         Route::prefix('suppliers')->name('suppliers.')->group(function () {
             Route::get('/search', [SupplierController::class, 'search'])->name('search');
             Route::get('/', [SupplierController::class, 'index'])->name('index');

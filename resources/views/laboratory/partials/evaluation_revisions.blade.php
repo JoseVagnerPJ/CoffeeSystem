@@ -23,8 +23,11 @@
                             @endif
                             @if($scores['sca_score'] !== null && $scores['sca_score'] !== $scores['score'])
                                 <span class="d-block">{{ __('Pontuação SCA') }} · {{ \App\Support\LocalizedNumber::format($scores['sca_score'], 2) }}</span>
-                            @elseif($scores['score'] === null && !$scores['classification'])
+                            @elseif($scores['score'] === null && !$scores['classification'] && !isset($scores['sensory_score']))
                                 —
+                            @endif
+                            @if(isset($scores['sensory_score']) && $scores['sensory_score'] !== $scores['score'])
+                                <span class="d-block">{{ __('Avaliação Sensorial') }} · {{ \App\Support\LocalizedNumber::format($scores['sensory_score'], 2) }}</span>
                             @endif
                         </dd>
                     </div>

@@ -10,14 +10,11 @@ class WorkModule
 {
     public const ROASTING = 'roasting';
     public const LABORATORY = 'lab';
-    public const FARMS = 'farms';
 
     public const OPTIONS = [
         self::ROASTING => ['label' => 'Torrefação', 'icon' => 'bi-fire'],
         self::LABORATORY => ['label' => 'Laboratório', 'icon' => 'bi-clipboard-pulse'],
-        self::FARMS => ['label' => 'Fazendas', 'icon' => 'bi-tree'],
         'warehouse' => ['label' => 'Armazém', 'icon' => 'bi-building'],
-        'emporium' => ['label' => 'Empório', 'icon' => 'bi-shop'],
         'ecommerce' => ['label' => 'E-commerce', 'icon' => 'bi-cart3'],
     ];
 

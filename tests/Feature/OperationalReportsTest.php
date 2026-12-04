@@ -18,12 +18,12 @@ class OperationalReportsTest extends TestCase
     {
         $user = $this->stockUser('99999999999999');
         $this->actingAs($user)
-            ->post(route('modules.select', 'farms'))
-            ->assertRedirect(route('modules.show', 'farms'));
-        $this->get(route('modules.show', 'farms'))->assertOk()->assertViewIs('modules.empty');
+            ->post(route('modules.select', 'warehouse'))
+            ->assertRedirect(route('modules.show', 'warehouse'));
+        $this->get(route('modules.show', 'warehouse'))->assertOk()->assertViewIs('modules.empty');
 
         $sessionKey = 'work_module.' . $user->main_company_id;
-        $this->get(route('reports.index'))->assertOk()->assertSessionHas($sessionKey, 'farms');
+        $this->get(route('reports.index'))->assertOk()->assertSessionHas($sessionKey, 'warehouse');
         $this->get(route('inicio'))->assertOk()->assertViewIs('dashboard.index')->assertSessionMissing($sessionKey)
             ->assertViewHas('presets', fn ($presets) => isset($presets['1 dia'], $presets['6 meses'], $presets['1 ano'], $presets['Geral']));
         $this->get(route('reports.index'))->assertOk()->assertSessionMissing($sessionKey);

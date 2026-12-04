@@ -15,7 +15,9 @@
         @php
             $quick = $item->session->profile->isQuick();
             $sensory = $item->session->profile->isSensory();
-            $catalog = $sensory ? \App\Support\SensoryDescriptors::catalog() : [];
+            $sensoryReviews = $item->evaluations->reject->is_invalid
+                ->filter(fn ($evaluation) => $sensory || $evaluation->sensory_descriptors !== null);
+            $catalog = $sensory || $sensoryReviews->isNotEmpty() ? \App\Support\SensoryDescriptors::catalog() : [];
         @endphp
         @if(auth()->user()->hasPermission('lab_view') || auth()->user()->hasPermission('lab_full'))
             @include('laboratory.partials.cupping_pdf_export', [
@@ -52,10 +54,10 @@
             $finalScaAvg = $item->evaluations->avg('report_score');
         @endphp
 
-        @if($sensory)
+        @if($catalog)
             @include('laboratory.partials.sensory-wheel', [
                 'catalog' => $catalog,
-                'reviews' => $item->evaluations->reject->is_invalid->pluck('sensory_descriptors')->all(),
+                'reviews' => $sensoryReviews->pluck('sensory_descriptors')->all(),
             ])
         @endif
 
@@ -179,7 +181,7 @@
                                         </a>
                                     @endif
                                 @endif
-                                @if($sensory && $eval->sensory_descriptors)
+                                @if($catalog && !$eval->is_invalid && $eval->sensory_descriptors)
                                     <details class="mt-3">
                                         <summary class="fw-semibold text-primary mb-2">{{ __('Roda do provador') }}</summary>
                                         @include('laboratory.partials.sensory-wheel', [
@@ -208,11 +210,21 @@
                                                 @if($eval->hasCompleteSca())
                                                     <dt>{{ __('Pontuação SCA') }}</dt><dd>{{ \App\Support\LocalizedNumber::format($eval->final_score, 2) }}</dd>
                                                 @endif
+                                                @if($eval->sensory_score !== null)
+                                                    <dt>{{ __('Avaliação Sensorial') }}</dt><dd>{{ \App\Support\LocalizedNumber::format($eval->sensory_score, 2) }}</dd>
+                                                @endif
                                             </dl>
-                                        @else
+                                        @endif
+                                        @if(!$quick || $eval->sensory_score !== null)
+                                        @php
+                                            $reviewAttributes = $quick ? collect($scaAttributesMap)->filter(
+                                                fn ($attr) => $attr['field'] === 'defects'
+                                                    || in_array($attr['field'], $eval->captured_sca_fields ?? [], true)
+                                            ) : $activeAttributes;
+                                        @endphp
                                         <small class="text-muted fw-bold text-uppercase d-block mb-2" style="font-size: 0.6rem;">{{ __('Notas Atribuídas:') }}</small>
                                         <div class="row g-2 mb-3">
-                                            @foreach($activeAttributes as $key => $attr)
+                                            @foreach($reviewAttributes as $key => $attr)
                                                 <div class="col-4 col-md-3">
                                                     <div class="attribute-panel p-2 rounded border text-center h-100">
                                                         <small class="text-muted d-block fw-bold" style="font-size: 0.5rem;">{{ strtoupper($attr['label']) }}</small>

@@ -52,8 +52,6 @@
                                         'team_full'         => __('Administração de Time (Total)'),
                                         'team_user_only'    => __('Apenas Criação de Usuários'),
                                         'supplier_full'     => __('Editor de Fornecedores'),
-                                        'farm_full'         => __('Cadastro de Fazendas'),
-                                        'farm_view'         => __('Visualização de Fazendas'),
                                         'supplier_view'     => __('Consulta de Origens'),
                                         'sample_full'       => __('Editor de Amostras'),
                                         'sample_view'       => __('Consulta de Amostras'),

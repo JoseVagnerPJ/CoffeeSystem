@@ -25,9 +25,7 @@ class MainCompany extends Model
         'mod_stock', 
         'mod_roast', 
         'mod_roasting',
-        'mod_farms',
         'mod_warehouse',
-        'mod_emporium',
         'mod_ecommerce',
         'is_cooperative',
         'last_payment_date'
@@ -42,9 +40,7 @@ class MainCompany extends Model
         'mod_stock'     => 'boolean',
         'mod_roast'     => 'boolean',
         'mod_roasting'  => 'boolean',
-        'mod_farms'     => 'boolean',
         'mod_warehouse' => 'boolean',
-        'mod_emporium'  => 'boolean',
         'mod_ecommerce' => 'boolean',
         'is_cooperative' => 'boolean',
         'last_payment_date' => 'date',
@@ -85,11 +81,6 @@ class MainCompany extends Model
     public function farms(): HasMany
     {
         return $this->hasMany(Farm::class, 'main_company_id');
-    }
-
-    public function farmUnits(): HasMany
-    {
-        return $this->hasMany(FarmUnit::class);
     }
 
     public function producers(): HasMany

@@ -290,11 +290,58 @@ class QTasterWebTest extends TestCase
             ->assertJsonFragment(['acidity' => ['citric'], 'aftertaste' => ['orange'], 'flavor' => ['orange']]);
         $this->assertSame(0.0, (float) Cup::where('cupping_item_id', $item)->where('user_id', $other->id)->sole()->sweetness);
         $modal = $this->get(route('laboratory.cupping-info', $item))->assertOk()
+            ->assertSee('sensory-wheel-middle')->assertSee('var(--sensory-neutral)')
             ->assertSee('Roda de sabores')->assertSee('Cítrica (2/2)')->assertSee('Laranja (1/2)')
             ->assertSee('Chocolate (1/2)')->assertDontSee('Imprimir ficha SCA');
         $this->assertMatchesRegularExpression('/class="sensory-wheel-label[^"]*"\s+style="[^"]+">Cítrica<\/span>/u', $modal->getContent());
+        $this->assertMatchesRegularExpression('/class="sensory-wheel-label"\s+style="[^"]+">Adstringente<\/span>/u', $modal->getContent());
         $this->get(route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $other->id, 'cupping_item_id' => $item]))
             ->assertNotFound();
+    }
+
+    public function test_quick_lot_can_record_sensory_details_and_switch_to_complete_sca(): void
+    {
+        $company = MainCompany::create(['name' => 'Empresa de prova', 'cnpj' => '12345678901234', 'mod_lab' => true]);
+        $owner = $this->makeUser($company, 'provador', ['lab_full' => true]);
+        $profile = CuppingProfile::where('main_company_id', $company->id)->where('preset', CuppingProfile::QUICK)->sole();
+        $session = $this->actingAs($owner)->postJson(route('laboratory.q-taster.store'), [
+            'title' => 'Mesa rápida com prova sensorial', 'cupping_profile_id' => $profile->id,
+            'items' => [['position' => 1, 'is_avulso' => true]],
+        ])->assertCreated()->json();
+        $show = route('laboratory.q-taster.show', $session['id']);
+        $this->getJson($show)->assertOk()->assertJsonPath('sensory_profile.preset', CuppingProfile::SENSORY);
+
+        $item = $session['items'][0]['id'];
+        $quick = ['quick_score' => 85, 'beverage_classification' => 'Especial'];
+        $scores = array_fill_keys(array_diff(CuppingProfile::SCORE_FIELDS, CuppingProfile::CUP_COUNT_FIELDS), 8)
+            + ['defects_cups' => 0, 'defects_intensity' => 0];
+        $this->postJson(route('laboratory.q-taster.finish'), ['evaluations' => [
+            $quick + ['cupping_item_id' => $item, 'detailed_protocol' => 'sensory', 'sca' => $scores,
+                'sensory_descriptors' => ['acidity' => ['citric']]],
+        ]])->assertCreated();
+
+        $cup = Cup::where('cupping_item_id', $item)->sole();
+        $this->assertSame(86.0, $cup->sensory_score);
+        $this->assertSame(85.0, $cup->report_score);
+        $this->assertNull($cup->sca_score);
+        $pdf = route('laboratory.cupping-pdf', [$session['id'], 'target' => 'user_' . $owner->id, 'cupping_item_id' => $item]);
+        $this->get($pdf)->assertNotFound();
+        $this->get(route('laboratory.cupping-info', $item))->assertOk()
+            ->assertSee('Avaliação Sensorial')->assertSee('Cítrica')->assertDontSee('Imprimir ficha SCA');
+
+        $edit = route('laboratory.q-taster.evaluation.edit', $cup);
+        $this->patchJson($edit, ['quick' => $quick, 'detailed_protocol' => 'sensory', 'sca' => $scores])
+            ->assertNoContent();
+        $this->assertSame([], $cup->fresh()->sensory_descriptors);
+        $this->get($pdf)->assertNotFound();
+        $this->patchJson($edit, [
+            'quick' => $quick, 'detailed_protocol' => 'sca',
+            'sca' => $scores + ['roast_level' => 1, 'fragrance_dry' => 3, 'fragrance_break' => 3,
+                'acidity_intensity' => 3, 'body_level' => 3],
+        ])->assertNoContent();
+        $this->assertNull($cup->fresh()->sensory_score);
+        $this->assertSame(86.0, $cup->fresh()->sca_score);
+        $this->get($pdf)->assertOk();
     }
 
     public function test_complete_sca_defaults_to_seventy_two_and_enforces_sixty_point_floor(): void

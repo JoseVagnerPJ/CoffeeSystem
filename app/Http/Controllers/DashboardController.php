@@ -153,11 +153,6 @@ class DashboardController extends Controller
         $user = $request->user();
         abort_unless(WorkModule::isEnabled($user->mainCompany, $module), 403);
         WorkModule::activate($request, $module);
-        if ($module === WorkModule::FARMS && ($user->hasPermission('farm_full') || $user->hasPermission('farm_view'))) {
-            $farms = $user->mainCompany->farmUnits()->withCount('plots')->orderBy('name')->get();
-
-            return view('modules.farms.index', compact('farms'));
-        }
         if ($route = WorkModule::landingRoute($user, $module)) {
             return redirect()->route($route);
         }

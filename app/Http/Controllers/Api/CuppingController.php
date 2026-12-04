@@ -63,8 +63,11 @@ public function show(Request $request, $id)
         ])
         ->findOrFail($id);
     $this->hideBlindSamples($session);
-    if ($session->profile->isSensory()) {
+    if ($session->profile->isSensory() || $session->profile->isQuick()) {
         $session->setAttribute('sensory_catalog', SensoryDescriptors::catalog());
+    }
+    if ($session->profile->isQuick()) {
+        $session->setAttribute('sensory_profile', $this->sensoryProfile($session->main_company_id));
     }
     if ($session->status === 'aberto') {
         $session->setAttribute('own_finished', $session->users()
@@ -75,7 +78,7 @@ public function show(Request $request, $id)
         $session->setAttribute('pdf_protocols', CuppingPdfProtocols::options());
     }
     foreach ($session->items as $item) {
-        $item->evaluations->each->append(['report_score', 'classification_summary', 'sca_score'])
+        $item->evaluations->each->append(['report_score', 'classification_summary', 'sca_score', 'sensory_score'])
             ->each->makeHidden('visitor_cpf');
         if ($session->status === 'aberto') {
             $own = $item->evaluations->where('user_id', $request->user()->id)->where('is_invalid', false)->first();
@@ -236,7 +239,8 @@ public function finishEvaluations(Request $request)
             'evaluations.*.defects_intensity' => 'nullable|integer', 
             'evaluations.*.observations'      => 'nullable|string',
             'evaluations.*.tags'              => 'nullable|string',
-            'evaluations.*.sca'               => 'nullable|array',
+            'evaluations.*.sca'               => 'required_with:evaluations.*.detailed_protocol|nullable|array',
+            'evaluations.*.detailed_protocol'  => 'nullable|in:sca,sensory',
             'evaluations.*.sensory_descriptors' => 'nullable|array',
             'evaluations.*.quick_score'       => 'nullable|numeric',
             'evaluations.*.beverage_classification' => 'nullable|string',
@@ -270,16 +274,14 @@ public function finishEvaluations(Request $request)
             }
 
             $instant = now();
+            $sensoryProfile = $profile->isQuick() && in_array(CuppingProfile::SENSORY, array_column($data['evaluations'], 'detailed_protocol'), true)
+                ? $this->sensoryProfile($session->main_company_id) : null;
 
             foreach ($data['evaluations'] as $eval) {
                 $modeData = [];
                 if ($profile->isQuick()) {
-                    $modeData = CuppingEvaluationData::quick($eval);
-                    if (array_key_exists('sca', $eval) && $eval['sca'] === null) {
-                        $modeData['captured_sca_fields'] = [];
-                    }
-                }
-                if ($profile->preset === CuppingProfile::SCA || ($profile->isQuick() && isset($eval['sca']))) {
+                    $modeData = CuppingEvaluationData::quick($eval) + $this->quickDetails($eval, $sensoryProfile);
+                } elseif ($profile->preset === CuppingProfile::SCA) {
                     $modeData += CuppingEvaluationData::sca($eval['sca'] ?? []);
                 } elseif ($profile->isSensory()) {
                     $modeData += CuppingEvaluationData::sca($eval['sca'] ?? [], $profile);
@@ -339,7 +341,8 @@ public function finishEvaluations(Request $request)
     public function editEvaluation(Request $request, $id)
     {
         $data = $request->validate([
-            'sca' => 'nullable|array',
+            'sca' => 'required_with:detailed_protocol|nullable|array',
+            'detailed_protocol' => 'nullable|in:sca,sensory',
             'quick' => 'nullable|array',
             'sensory_descriptors' => 'nullable|array',
             'observations' => 'nullable|string',
@@ -367,13 +370,15 @@ public function finishEvaluations(Request $request)
             if ($profile->isQuick() && !$scaOnly) {
                 $changes = CuppingEvaluationData::quick($data['quick'] ?? []);
             }
-            if (isset($data['sca']) || !$profile->isQuick()) {
+            if ($profile->isQuick()) {
+                $sensoryProfile = ($data['detailed_protocol'] ?? null) === CuppingProfile::SENSORY
+                    ? $this->sensoryProfile($session->main_company_id) : null;
+                $changes += $this->quickDetails($data, $sensoryProfile);
+            } else {
                 $changes += CuppingEvaluationData::sca(
                     $data['sca'] ?? [],
-                    $profile->isQuick() || $profile->preset === CuppingProfile::SCA ? null : $profile
+                    $profile->preset === CuppingProfile::SCA ? null : $profile
                 );
-            } elseif (array_key_exists('sca', $data) && $cup->captured_sca_fields) {
-                $changes['captured_sca_fields'] = [];
             }
             if (array_key_exists('observations', $data)) {
                 $changes['observations'] = $data['observations'];
@@ -400,6 +405,31 @@ public function finishEvaluations(Request $request)
         });
 
         return response()->noContent();
+    }
+
+    private function sensoryProfile(int $companyId): ?CuppingProfile
+    {
+        return CuppingProfile::where('main_company_id', $companyId)
+            ->where('preset', CuppingProfile::SENSORY)->first();
+    }
+
+    private function quickDetails(array $data, ?CuppingProfile $sensoryProfile): array
+    {
+        if (!array_key_exists('sca', $data)) {
+            return [];
+        }
+        if ($data['sca'] === null) {
+            return ['captured_sca_fields' => [], 'sensory_descriptors' => null];
+        }
+        $sensory = ($data['detailed_protocol'] ?? null) === CuppingProfile::SENSORY;
+        if ($sensory && !$sensoryProfile) {
+            throw ValidationException::withMessages(['detailed_protocol' => __('O perfil de Avaliação Sensorial não está disponível.')]);
+        }
+
+        // Uma lista vazia identifica o protocolo sensorial mesmo quando nenhum descritor foi registrado.
+        return CuppingEvaluationData::sca($data['sca'], $sensory ? $sensoryProfile : null) + [
+            'sensory_descriptors' => $sensory ? SensoryDescriptors::validate($data['sensory_descriptors'] ?? []) : null,
+        ] + ($sensory ? array_fill_keys(CuppingProfile::SCORE_FIELDS, 10) : []);
     }
 
     private function syncTags(Cup $cup, ?string $tags): bool

@@ -12,30 +12,6 @@
     </div>
 
     <div class="row g-4">
-        @if(\App\Support\WorkModule::isEnabled(auth()->user()->mainCompany, \App\Support\WorkModule::FARMS))
-        @php
-            $canManageFarms = auth()->user()->hasPermission('farm_full') || auth()->user()->hasPermission('farm_view');
-        @endphp
-        <div class="col-md-6 col-lg-3">
-            @if($canManageFarms)
-                <a href="{{ route('registries.farm-units.index') }}" class="card card-modulo shadow-sm p-4 text-decoration-none text-center h-100">
-            @else
-                <div class="card card-modulo locked shadow-sm p-4 text-center h-100" title="{{ __('Sem permissão') }}">
-                    <i class="bi bi-lock-fill lock-badge" aria-hidden="true"></i>
-            @endif
-                <div class="d-flex justify-content-center">
-                    <div class="icon-box"><i class="bi bi-tree fs-1" aria-hidden="true"></i></div>
-                </div>
-                <h5 class="fw-bold text-dark">{{ __('Fazendas e Talhões') }}</h5>
-                <p class="small text-muted mb-0">{{ __('Propriedades rurais, talhões e áreas produtivas.') }}</p>
-            @if($canManageFarms)
-                </a>
-            @else
-                </div>
-            @endif
-        </div>
-        @endif
-
         {{-- Módulo: Fornecedores --}}
         <div class="col-md-6 col-lg-3">
             @if(auth()->user()->hasPermission('supplier_full') || auth()->user()->hasPermission('supplier_view'))

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\MainCompany;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class CompanyModulesTest extends TestCase
@@ -19,7 +20,8 @@ class CompanyModulesTest extends TestCase
         $this->actingAs($admin);
 
         $this->get(route('master.companies.index'))->assertOk()
-            ->assertSee('create-module-ecommerce')->assertSee('edit-module-farms')->assertSee('edit-module-roast')
+            ->assertSee('create-module-ecommerce')->assertSee('edit-module-warehouse')->assertSee('edit-module-roast')
+            ->assertDontSee('edit-module-farms')->assertDontSee('edit-module-emporium')
             ->assertSee('create-module-lab')->assertSee('edit-module-lab');
 
         $update = route('master.companies.update', $company->id);
@@ -29,7 +31,7 @@ class CompanyModulesTest extends TestCase
         $this->assertTrue($company->fresh()->mod_stock);
         $this->putJson($update, [
             'name' => $company->name, 'module_roasting' => '0', 'module_stock' => '1', 'module_roast' => '1', 'module_lab' => '1',
-            'module_farms' => '0', 'module_warehouse' => '0', 'module_emporium' => '0', 'module_ecommerce' => '0',
+            'module_warehouse' => '0', 'module_ecommerce' => '0',
         ])->assertOk();
         $this->getJson(route('master.companies.json', $company->id))
             ->assertOk()->assertJsonPath('modules_active', ['lab']);
@@ -54,18 +56,18 @@ class CompanyModulesTest extends TestCase
         $this->actingAs($admin);
 
         $details = route('master.companies.json', $company->id);
-        $this->getJson($details)->assertOk()->assertJsonPath('modules_active', ['lab', 'farms', 'warehouse', 'emporium', 'ecommerce']);
+        $this->getJson($details)->assertOk()->assertJsonPath('modules_active', ['lab', 'warehouse', 'ecommerce']);
 
         $update = route('master.companies.update', $company->id);
         $payload = [
             '_method' => 'PUT', 'name' => $company->name, 'is_cooperative' => '0',
             'module_roasting' => '1', 'module_stock' => '1', 'module_roast' => '1', 'module_lab' => '1',
-            'module_farms' => '1', 'module_warehouse' => '1', 'module_emporium' => '1', 'module_ecommerce' => '1',
+            'module_warehouse' => '1', 'module_ecommerce' => '1',
         ];
         $this->post($update, $payload, ['Accept' => 'application/json'])
             ->assertOk()->assertJsonPath('redirect', route('master.companies.index', [], false));
         $this->getJson($details)->assertOk()
-            ->assertJsonPath('modules_active', ['roasting', 'lab', 'farms', 'warehouse', 'emporium', 'ecommerce', 'stock', 'roast']);
+            ->assertJsonPath('modules_active', ['roasting', 'lab', 'warehouse', 'ecommerce', 'stock', 'roast']);
 
         $payload['module_roasting'] = '0';
         unset($payload['module_stock'], $payload['module_roast']);
@@ -80,29 +82,37 @@ class CompanyModulesTest extends TestCase
         $admin = $this->user('99999999999999', ['dev_access' => true]);
         $operator = $this->user('88888888888888', ['all_access' => true]);
         $company = $operator->mainCompany;
-        $farm = $company->farmUnits()->create(['name' => 'Fazenda Central']);
+        $farmId = DB::table('farm_units')->insertGetId(['main_company_id' => $company->id, 'name' => 'Fazenda Central']);
+        $this->actingAs($operator)->withSession(['work_module.' . $company->id => 'farms']);
+        $this->get(route('registries.index'))->assertOk()
+            ->assertSee('sidebar-module-warehouse')->assertSee('sidebar-module-ecommerce')->assertSee('Fornecedores')
+            ->assertDontSee('sidebar-module-farms')->assertDontSee('sidebar-module-emporium')->assertDontSee('Fazendas e Talhões')
+            ->assertSessionMissing('work_module.' . $company->id);
+        $this->get('/modules/farms')->assertNotFound();
+        $this->get('/modules/farms/' . $farmId)->assertNotFound();
+        $this->post('/modules/emporium')->assertNotFound();
+        $this->get('/modules/emporium')->assertNotFound();
+        $this->get('/registries/farms')->assertNotFound();
+        $this->post('/registries/farms')->assertNotFound();
+
         $this->actingAs($admin)->putJson(route('master.companies.update', $company->id), [
             'name' => $company->name, 'module_roasting' => '0', 'module_roast' => '0', 'module_stock' => '0',
-            'module_lab' => '0', 'module_farms' => '0', 'module_warehouse' => '0', 'module_emporium' => '0', 'module_ecommerce' => '0',
+            'module_lab' => '0', 'module_warehouse' => '0', 'module_ecommerce' => '0',
         ])->assertOk();
-        $this->assertTrue($admin->mainCompany->fresh()->mod_farms);
 
-        $this->actingAs($operator->fresh())->withSession(['work_module.' . $company->id => 'farms']);
+        $this->actingAs($operator->fresh())->withSession(['work_module.' . $company->id => 'warehouse']);
         $this->get(route('registries.index'))->assertOk()
             ->assertDontSee('sidebarModulesHeading')->assertDontSee('Fazendas e Talhões')->assertSee('Cadastros')
             ->assertSessionMissing('work_module.' . $company->id);
 
         $this->post(route('modules.select', 'ecommerce'))->assertForbidden();
         $this->get(route('modules.show', 'warehouse'))->assertForbidden();
-        $this->get(route('modules.show', 'emporium'))->assertForbidden();
-        $this->get(route('modules.farms.show', $farm->id))->assertForbidden();
-        $this->get(route('registries.farm-units.index'))->assertForbidden();
         $this->get(route('estoque.index'))->assertForbidden();
         $this->get(route('roasting.index'))->assertForbidden();
         $this->get(route('modules.show', 'lab'))->assertForbidden();
         $this->get(route('laboratorio'))->assertForbidden();
         $this->getJson('/api/cupping/sessions')->assertForbidden();
-        $this->assertDatabaseHas('farm_units', ['id' => $farm->id]);
+        $this->assertDatabaseHas('farm_units', ['id' => $farmId]);
     }
 
     public function test_creation_checks_dependencies_and_legacy_companies_keep_existing_access(): void
@@ -127,7 +137,7 @@ class CompanyModulesTest extends TestCase
         $this->assertDatabaseHas('main_companies', ['cnpj' => $newCompany['cnpj'], 'mod_stock' => true, 'mod_roast' => true, 'mod_warehouse' => false]);
     }
 
-    public function test_master_creates_and_updates_cooperative_status_without_changing_farm_access(): void
+    public function test_master_creates_and_updates_cooperative_status(): void
     {
         $admin = $this->user('99999999999999', ['dev_access' => true]);
         $this->actingAs($admin);
@@ -138,7 +148,7 @@ class CompanyModulesTest extends TestCase
 
         $cnpj = '77777777777777';
         $this->postJson(route('master.companies.store'), [
-            'name' => 'Cooperativa de teste', 'cnpj' => $cnpj, 'is_cooperative' => '1', 'module_farms' => '1',
+            'name' => 'Cooperativa de teste', 'cnpj' => $cnpj, 'is_cooperative' => '1',
         ])->assertOk();
         $company = MainCompany::where('cnpj', $cnpj)->firstOrFail();
         $details = route('master.companies.json', $company->id);
@@ -152,7 +162,6 @@ class CompanyModulesTest extends TestCase
 
         $this->putJson($update, ['name' => 'Nome atualizado', 'is_cooperative' => '0'])->assertOk();
         $this->getJson($details)->assertOk()->assertJsonPath('is_cooperative', false);
-        $this->assertTrue($company->fresh()->mod_farms);
     }
 
     private function user(string $cnpj, array $permissions): User

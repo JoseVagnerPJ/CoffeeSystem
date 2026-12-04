@@ -153,7 +153,9 @@ body { background-color: var(--q-page-bg, var(--coffee-cream)); color: var(--q-c
     gap: 1.25rem;
 }
 .sensory-wheel-graphic {
-    width: min(100%, 25rem);
+    --sensory-neutral: #e5e5e5;
+    --sensory-separator: var(--q-surface, #fff);
+    width: min(100%, 33rem);
     aspect-ratio: 1;
     position: relative;
     border-radius: 50%;
@@ -161,18 +163,26 @@ body { background-color: var(--q-page-bg, var(--coffee-cream)); color: var(--q-c
     flex-shrink: 0;
     container-type: inline-size;
 }
-.sensory-wheel-inner, .sensory-wheel-center {
+[data-bs-theme="dark"] .sensory-wheel-graphic {
+    --sensory-neutral: #cbcbcb;
+}
+.sensory-wheel-middle, .sensory-wheel-inner, .sensory-wheel-center {
     position: absolute;
     border-radius: 50%;
     background-color: var(--q-surface, #fff);
 }
+.sensory-wheel-middle {
+    inset: 14.5%;
+    border: .125rem solid var(--sensory-separator);
+    background-image: var(--sensory-middle);
+}
 .sensory-wheel-inner {
-    inset: 15%;
-    border: .3rem solid var(--q-surface, #fff);
+    inset: 25.5%;
+    border: .125rem solid var(--sensory-separator);
     background-image: var(--sensory-inner);
 }
 .sensory-wheel-center {
-    inset: 33%;
+    inset: 37%;
     display: grid;
     place-items: center;
     font-size: 1.2rem;
@@ -181,14 +191,11 @@ body { background-color: var(--q-page-bg, var(--coffee-cream)); color: var(--q-c
     position: absolute;
     left: var(--label-x);
     top: var(--label-y);
-    width: 16%;
+    width: var(--label-width);
     transform: translate(-50%, -50%) rotate(var(--label-rotation));
-    color: var(--q-ink, var(--bs-body-color));
-    font-size: clamp(6px, calc(3cqw * var(--label-scale)), 12px);
-    font-weight: 600;
-    line-height: 1.06;
+    color: #242424;
+    font: 600 min(var(--label-font), 13px)/1.05 "Segoe UI", sans-serif;
     text-align: center;
-    overflow-wrap: anywhere;
     pointer-events: none;
 }
 .sensory-wheel-label-active {

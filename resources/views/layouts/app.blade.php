@@ -165,18 +165,6 @@
                                                             </li>
                                                         @endif
                                                     </ul>
-                                                @elseif($moduleKey === \App\Support\WorkModule::FARMS && (Auth::user()->hasPermission('farm_view') || Auth::user()->hasPermission('farm_full')))
-                                                    <ul class="nav flex-column">
-                                                        <li>
-                                                            <a href="{{ route('modules.show', $moduleKey) }}"
-                                                               class="nav-link sidebar-item {{ request()->routeIs('modules.show') ? 'active' : '' }}"
-                                                               @if(request()->routeIs('modules.show')) aria-current="page" @endif
-                                                               title="{{ __('Selecionar fazenda') }}">
-                                                                <i class="bi bi-grid sidebar-icon" aria-hidden="true"></i>
-                                                                <span class="sidebar-label">{{ __('Selecionar fazenda') }}</span>
-                                                            </a>
-                                                        </li>
-                                                    </ul>
                                                 @else
                                                     <p class="sidebar-module-empty">{{ __('Sem opções disponíveis.') }}</p>
                                                 @endif
@@ -195,7 +183,6 @@
                             @php
                                 $u = auth()->user();
                                 $canReg = $u->hasPermission('supplier_view') || $u->hasPermission('supplier_full') || $u->hasPermission('sample_view') || $u->hasPermission('sample_full') || $u->hasPermission('machine_view') || $u->hasPermission('machine_full') || $u->hasPermission('sensory_view') || $u->hasPermission('sensory_full');
-                                $canReg = $canReg || (isset($sidebarModules[\App\Support\WorkModule::FARMS]) && ($u->hasPermission('farm_full') || $u->hasPermission('farm_view')));
                             @endphp
                             <a href="{{ $canReg ? route('registries.index') : 'javascript:void(0)' }}" class="nav-link sidebar-item {{ Request::is('registries*') ? 'active' : '' }}" title="{{ __('Cadastros') }}" onclick="if(!{{ $canReg ? 'true' : 'false' }}) alert({{ json_encode(__('Você não tem permissão!'), JSON_HEX_APOS | JSON_HEX_QUOT) }})">
                                 <i class="bi bi-people sidebar-icon" aria-hidden="true"></i>

@@ -117,7 +117,8 @@ class Cup extends Model
 
     public function hasCompleteSca(): bool
     {
-        return !$this->is_invalid && !array_diff(self::SCA_FIELDS, $this->captured_sca_fields ?? []);
+        return !$this->is_invalid && $this->sensory_descriptors === null
+            && !array_diff(self::SCA_FIELDS, $this->captured_sca_fields ?? []);
     }
 
     public function canExportSca(CuppingProfile $profile): bool
@@ -131,6 +132,11 @@ class Cup extends Model
         return $this->hasCompleteSca() ? $this->final_score : null;
     }
 
+    public function getSensoryScoreAttribute(): ?float
+    {
+        return !$this->is_invalid && $this->sensory_descriptors !== null ? $this->final_score : null;
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(CupEvaluationRevision::class)->latest('id');
@@ -141,6 +147,7 @@ class Cup extends Model
         return [
             'score' => $this->report_score,
             'sca_score' => $this->sca_score,
+            'sensory_score' => $this->sensory_score,
             'classification' => $this->beverage_classification,
             'affected_cups' => $this->affected_cups,
             'prepared_cups' => $this->prepared_cups,
@@ -192,7 +199,7 @@ protected static function booted()
         if (!$cup->is_invalid) {
             $profile = $cup->item->session->profile;
 
-            if ($profile?->isQuick() && !$cup->hasCompleteSca()) {
+            if ($profile?->isQuick() && !$cup->hasCompleteSca() && $cup->sensory_descriptors === null) {
                 $cup->final_score = 0;
                 $cup->defects = 0;
                 return;
